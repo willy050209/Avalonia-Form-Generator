@@ -1,0 +1,1784 @@
+{
+  "schemaVersion": "1.0",
+  "projectName": "AllControlsCsPureMvvm",
+  "rootNamespace": "AllControlsCsPureMvvm",
+  "viewClassName": "MainFormView",
+  "viewModelClassName": "MainFormViewModel",
+  "title": "All Controls Verifier (CsPureMvvm)",
+  "backgroundColor": "#1E1E2E",
+  "canvasWidth": 1280,
+  "canvasHeight": 960,
+  "minWidth": 640,
+  "minHeight": 480,
+  "windowStartupLocation": "centerScreen",
+  "windowState": "normal",
+  "canResize": true,
+  "topmost": false,
+  "showInTaskbar": true,
+  "systemDecorations": "full",
+  "enableDependencyInjection": true,
+  "useCompiledBindings": true,
+  "architectureMode": "pureMvvm",
+  "targetLanguage": "cSharp",
+  "injectedServices": [],
+  "logicServices": [
+    {
+      "id": "16d5bffcd3314046a31b54b9924184ce",
+      "serviceName": "MathCsLogic",
+      "interfaceName": "IMathCsLogic",
+      "namespace": "Verify.Logic.CSharp",
+      "language": "cSharp",
+      "description": "C# cross-platform logic verification service",
+      "functions": [
+        {
+          "id": "a43bab7d110e45279a552063831bc0d7",
+          "name": "Add",
+          "returnType": "int",
+          "isAsync": false,
+          "language": "cSharp",
+          "customImplementation": "return a + b;",
+          "parameters": [
+            {
+              "name": "a",
+              "type": "int"
+            },
+            {
+              "name": "b",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "id": "a6f8ef85512a458d802e26dbd9ed0001",
+          "name": "MultiplyAsync",
+          "returnType": "int",
+          "isAsync": true,
+          "language": "cSharp",
+          "customImplementation": "await Task.Yield();\nreturn a * b;",
+          "parameters": [
+            {
+              "name": "a",
+              "type": "int"
+            },
+            {
+              "name": "b",
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5e96bb1f11724496895a80d6af4209e7",
+      "serviceName": "MathFsLogic",
+      "interfaceName": "IMathFsLogic",
+      "namespace": "Verify.Logic.FSharp",
+      "language": "fSharp",
+      "description": "F# cross-platform logic verification service",
+      "functions": [
+        {
+          "id": "b572a1962fc141a0b6b49bc99172a434",
+          "name": "Add",
+          "returnType": "int",
+          "isAsync": false,
+          "language": "fSharp",
+          "customImplementation": "a + b",
+          "parameters": [
+            {
+              "name": "a",
+              "type": "int"
+            },
+            {
+              "name": "b",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "id": "ca4a589b2ed94b60978d32b6d5c05f7c",
+          "name": "MultiplyAsync",
+          "returnType": "int",
+          "isAsync": true,
+          "language": "fSharp",
+          "customImplementation": "task {\n    do! Task.Yield()\n    return a * b\n}",
+          "parameters": [
+            {
+              "name": "a",
+              "type": "int"
+            },
+            {
+              "name": "b",
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "17fe56cd43ff451e842c271b6a97d117",
+      "serviceName": "MathVbLogic",
+      "interfaceName": "IMathVbLogic",
+      "namespace": "Verify.Logic.VisualBasic",
+      "language": "visualBasic",
+      "description": "VB.NET cross-platform logic verification service",
+      "functions": [
+        {
+          "id": "f3c75794746b45e4baf6d3e550eab664",
+          "name": "Add",
+          "returnType": "int",
+          "isAsync": false,
+          "language": "visualBasic",
+          "customImplementation": "Return a + b",
+          "parameters": [
+            {
+              "name": "a",
+              "type": "int"
+            },
+            {
+              "name": "b",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "id": "156f96c3a2c0430ba3a0706eeddbf374",
+          "name": "MultiplyAsync",
+          "returnType": "int",
+          "isAsync": true,
+          "language": "visualBasic",
+          "customImplementation": "Return a * b",
+          "parameters": [
+            {
+              "name": "a",
+              "type": "int"
+            },
+            {
+              "name": "b",
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1b9b145df4304ec2a5965f65cff776d0",
+      "serviceName": "NativeMathLogic",
+      "interfaceName": "INativeMathLogic",
+      "namespace": "Verify.Logic.Native",
+      "language": "cpp",
+      "description": "Native C++ P/Invoke logic verification service",
+      "functions": [
+        {
+          "id": "09c592664ab342f7bfaf44d4d27d8337",
+          "name": "Add",
+          "returnType": "int",
+          "isAsync": false,
+          "language": "cpp",
+          "customImplementation": "return a + b;",
+          "parameters": [
+            {
+              "name": "a",
+              "type": "int"
+            },
+            {
+              "name": "b",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "id": "b735e1af917f4722800a39222f4f9a10",
+          "name": "MultiplyAsync",
+          "returnType": "int",
+          "isAsync": true,
+          "language": "cpp",
+          "customImplementation": "return a * b;",
+          "parameters": [
+            {
+              "name": "a",
+              "type": "int"
+            },
+            {
+              "name": "b",
+              "type": "int"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [],
+  "rootNode": {
+    "id": "root_canvas",
+    "name": "RootCanvas",
+    "type": "canvas",
+    "width": 1280,
+    "height": 960,
+    "margin": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    "padding": {
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    "horizontalAlignment": "stretch",
+    "verticalAlignment": "stretch",
+    "opacity": 1,
+    "isEnabled": true,
+    "isVisible": true,
+    "zIndex": 0,
+    "gridRow": 0,
+    "gridColumn": 0,
+    "gridRowSpan": 1,
+    "gridColumnSpan": 1,
+    "rowDefinitions": [],
+    "columnDefinitions": [],
+    "background": "#1E1E2E",
+    "useRelativePath": true,
+    "initBitmap": false,
+    "bitmapBackgroundColor": "#F0F0F0",
+    "autoSize": false,
+    "customProperties": {},
+    "bindings": [],
+    "events": [],
+    "children": [
+      {
+        "id": "main_grid",
+        "name": "MainGrid",
+        "type": "grid",
+        "width": 600,
+        "height": 400,
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "canvasLeft": 10,
+        "canvasTop": 10,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [
+          {
+            "value": 1,
+            "unitType": "auto"
+          },
+          {
+            "value": 1,
+            "unitType": "star"
+          }
+        ],
+        "columnDefinitions": [
+          {
+            "value": 1,
+            "unitType": "star"
+          },
+          {
+            "value": 1,
+            "unitType": "star"
+          }
+        ],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [],
+        "children": [
+          {
+            "id": "submit_btn",
+            "name": "SubmitButton",
+            "type": "button",
+            "width": 120,
+            "height": 36,
+            "margin": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "padding": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "horizontalAlignment": "stretch",
+            "verticalAlignment": "stretch",
+            "opacity": 1,
+            "isEnabled": true,
+            "isVisible": true,
+            "zIndex": 0,
+            "gridRow": 0,
+            "gridColumn": 0,
+            "gridRowSpan": 1,
+            "gridColumnSpan": 1,
+            "rowDefinitions": [],
+            "columnDefinitions": [],
+            "content": "Submit",
+            "background": "#3B82F6",
+            "foreground": "#FFFFFF",
+            "useRelativePath": true,
+            "initBitmap": false,
+            "bitmapBackgroundColor": "#F0F0F0",
+            "autoSize": false,
+            "customProperties": {},
+            "bindings": [
+              {
+                "targetProperty": "Content",
+                "viewModelProperty": "ButtonTitle",
+                "mode": "oneWay"
+              }
+            ],
+            "events": [
+              {
+                "eventName": "Click",
+                "commandProperty": "SubmitCommand",
+                "isAsync": false,
+                "isConstantParameter": false,
+                "parameters": []
+              }
+            ],
+            "children": []
+          },
+          {
+            "id": "input_txt",
+            "name": "InputTextBox",
+            "type": "textBox",
+            "width": 220,
+            "height": 34,
+            "margin": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "padding": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "horizontalAlignment": "stretch",
+            "verticalAlignment": "stretch",
+            "opacity": 1,
+            "isEnabled": true,
+            "isVisible": true,
+            "zIndex": 0,
+            "gridRow": 0,
+            "gridColumn": 1,
+            "gridRowSpan": 1,
+            "gridColumnSpan": 1,
+            "rowDefinitions": [],
+            "columnDefinitions": [],
+            "text": "InitialText",
+            "watermark": "Type here...",
+            "useRelativePath": true,
+            "initBitmap": false,
+            "bitmapBackgroundColor": "#F0F0F0",
+            "autoSize": false,
+            "customProperties": {},
+            "bindings": [
+              {
+                "targetProperty": "Text",
+                "viewModelProperty": "InputText",
+                "mode": "twoWay"
+              }
+            ],
+            "events": [
+              {
+                "eventName": "TextChanged",
+                "commandProperty": "InputChangedCommand",
+                "isAsync": false,
+                "isConstantParameter": false,
+                "parameters": []
+              }
+            ],
+            "children": []
+          },
+          {
+            "id": "status_lbl",
+            "name": "StatusTextBlock",
+            "type": "textBlock",
+            "margin": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "padding": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "horizontalAlignment": "stretch",
+            "verticalAlignment": "stretch",
+            "opacity": 1,
+            "isEnabled": true,
+            "isVisible": true,
+            "zIndex": 0,
+            "gridRow": 1,
+            "gridColumn": 0,
+            "gridRowSpan": 1,
+            "gridColumnSpan": 1,
+            "rowDefinitions": [],
+            "columnDefinitions": [],
+            "text": "Ready",
+            "foreground": "#E4E4E7",
+            "fontSize": 14,
+            "useRelativePath": true,
+            "initBitmap": false,
+            "bitmapBackgroundColor": "#F0F0F0",
+            "autoSize": false,
+            "customProperties": {},
+            "bindings": [
+              {
+                "targetProperty": "Text",
+                "viewModelProperty": "InputText",
+                "mode": "oneWay"
+              }
+            ],
+            "events": [],
+            "children": []
+          },
+          {
+            "id": "main_stack",
+            "name": "MainStackPanel",
+            "type": "stackPanel",
+            "margin": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "padding": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "horizontalAlignment": "stretch",
+            "verticalAlignment": "stretch",
+            "opacity": 1,
+            "isEnabled": true,
+            "isVisible": true,
+            "zIndex": 0,
+            "gridRow": 1,
+            "gridColumn": 1,
+            "gridRowSpan": 1,
+            "gridColumnSpan": 1,
+            "rowDefinitions": [],
+            "columnDefinitions": [],
+            "orientation": "vertical",
+            "useRelativePath": true,
+            "initBitmap": false,
+            "bitmapBackgroundColor": "#F0F0F0",
+            "autoSize": false,
+            "customProperties": {},
+            "bindings": [],
+            "events": [],
+            "children": [
+              {
+                "id": "agree_chk",
+                "name": "AgreeCheckBox",
+                "type": "checkBox",
+                "margin": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "horizontalAlignment": "stretch",
+                "verticalAlignment": "stretch",
+                "opacity": 1,
+                "isEnabled": true,
+                "isVisible": true,
+                "zIndex": 0,
+                "gridRow": 0,
+                "gridColumn": 0,
+                "gridRowSpan": 1,
+                "gridColumnSpan": 1,
+                "rowDefinitions": [],
+                "columnDefinitions": [],
+                "content": "Agree Terms",
+                "isChecked": true,
+                "useRelativePath": true,
+                "initBitmap": false,
+                "bitmapBackgroundColor": "#F0F0F0",
+                "autoSize": false,
+                "customProperties": {},
+                "bindings": [
+                  {
+                    "targetProperty": "IsChecked",
+                    "viewModelProperty": "IsAgreed",
+                    "mode": "twoWay"
+                  }
+                ],
+                "events": [],
+                "children": []
+              },
+              {
+                "id": "option_rad",
+                "name": "OptionRadioButton",
+                "type": "radioButton",
+                "margin": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "horizontalAlignment": "stretch",
+                "verticalAlignment": "stretch",
+                "opacity": 1,
+                "isEnabled": true,
+                "isVisible": true,
+                "zIndex": 0,
+                "gridRow": 0,
+                "gridColumn": 0,
+                "gridRowSpan": 1,
+                "gridColumnSpan": 1,
+                "rowDefinitions": [],
+                "columnDefinitions": [],
+                "content": "Option A",
+                "isChecked": false,
+                "useRelativePath": true,
+                "initBitmap": false,
+                "bitmapBackgroundColor": "#F0F0F0",
+                "autoSize": false,
+                "customProperties": {},
+                "bindings": [
+                  {
+                    "targetProperty": "IsChecked",
+                    "viewModelProperty": "IsOptionA",
+                    "mode": "twoWay"
+                  }
+                ],
+                "events": [],
+                "children": []
+              },
+              {
+                "id": "vol_slider",
+                "name": "VolumeSlider",
+                "type": "slider",
+                "width": 180,
+                "margin": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "horizontalAlignment": "stretch",
+                "verticalAlignment": "stretch",
+                "opacity": 1,
+                "isEnabled": true,
+                "isVisible": true,
+                "zIndex": 0,
+                "gridRow": 0,
+                "gridColumn": 0,
+                "gridRowSpan": 1,
+                "gridColumnSpan": 1,
+                "rowDefinitions": [],
+                "columnDefinitions": [],
+                "value": 50,
+                "minimum": 0,
+                "maximum": 100,
+                "useRelativePath": true,
+                "initBitmap": false,
+                "bitmapBackgroundColor": "#F0F0F0",
+                "autoSize": false,
+                "customProperties": {},
+                "bindings": [
+                  {
+                    "targetProperty": "Value",
+                    "viewModelProperty": "SliderValue",
+                    "mode": "twoWay"
+                  }
+                ],
+                "events": [],
+                "children": []
+              },
+              {
+                "id": "load_prg",
+                "name": "LoadProgressBar",
+                "type": "progressBar",
+                "width": 180,
+                "margin": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "horizontalAlignment": "stretch",
+                "verticalAlignment": "stretch",
+                "opacity": 1,
+                "isEnabled": true,
+                "isVisible": true,
+                "zIndex": 0,
+                "gridRow": 0,
+                "gridColumn": 0,
+                "gridRowSpan": 1,
+                "gridColumnSpan": 1,
+                "rowDefinitions": [],
+                "columnDefinitions": [],
+                "value": 75,
+                "minimum": 0,
+                "maximum": 100,
+                "useRelativePath": true,
+                "initBitmap": false,
+                "bitmapBackgroundColor": "#F0F0F0",
+                "autoSize": false,
+                "customProperties": {},
+                "bindings": [
+                  {
+                    "targetProperty": "Value",
+                    "viewModelProperty": "ProgressValue",
+                    "mode": "oneWay"
+                  }
+                ],
+                "events": [],
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "main_dock",
+        "name": "MainDockPanel",
+        "type": "dockPanel",
+        "width": 620,
+        "height": 320,
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "canvasLeft": 630,
+        "canvasTop": 10,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [],
+        "children": [
+          {
+            "id": "main_wrap",
+            "name": "MainWrapPanel",
+            "type": "wrapPanel",
+            "width": 600,
+            "height": 140,
+            "margin": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "padding": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "horizontalAlignment": "stretch",
+            "verticalAlignment": "stretch",
+            "opacity": 1,
+            "isEnabled": true,
+            "isVisible": true,
+            "zIndex": 0,
+            "gridRow": 0,
+            "gridColumn": 0,
+            "gridRowSpan": 1,
+            "gridColumnSpan": 1,
+            "dock": "top",
+            "rowDefinitions": [],
+            "columnDefinitions": [],
+            "useRelativePath": true,
+            "initBitmap": false,
+            "bitmapBackgroundColor": "#F0F0F0",
+            "autoSize": false,
+            "customProperties": {},
+            "bindings": [],
+            "events": [],
+            "children": [
+              {
+                "id": "cat_combo",
+                "name": "CategoryComboBox",
+                "type": "comboBox",
+                "width": 140,
+                "margin": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "horizontalAlignment": "stretch",
+                "verticalAlignment": "stretch",
+                "opacity": 1,
+                "isEnabled": true,
+                "isVisible": true,
+                "zIndex": 0,
+                "gridRow": 0,
+                "gridColumn": 0,
+                "gridRowSpan": 1,
+                "gridColumnSpan": 1,
+                "rowDefinitions": [],
+                "columnDefinitions": [],
+                "useRelativePath": true,
+                "initBitmap": false,
+                "bitmapBackgroundColor": "#F0F0F0",
+                "autoSize": false,
+                "customProperties": {},
+                "bindings": [
+                  {
+                    "targetProperty": "ItemsSource",
+                    "viewModelProperty": "Categories",
+                    "mode": "default",
+                    "customDataType": "ObservableCollection<string>"
+                  },
+                  {
+                    "targetProperty": "SelectedIndex",
+                    "viewModelProperty": "SelectedCategoryIndex",
+                    "mode": "twoWay",
+                    "customDataType": "int"
+                  }
+                ],
+                "events": [],
+                "children": []
+              },
+              {
+                "id": "items_list",
+                "name": "ItemsListBox",
+                "type": "listBox",
+                "width": 140,
+                "height": 80,
+                "margin": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "horizontalAlignment": "stretch",
+                "verticalAlignment": "stretch",
+                "opacity": 1,
+                "isEnabled": true,
+                "isVisible": true,
+                "zIndex": 0,
+                "gridRow": 0,
+                "gridColumn": 0,
+                "gridRowSpan": 1,
+                "gridColumnSpan": 1,
+                "rowDefinitions": [],
+                "columnDefinitions": [],
+                "useRelativePath": true,
+                "initBitmap": false,
+                "bitmapBackgroundColor": "#F0F0F0",
+                "autoSize": false,
+                "customProperties": {},
+                "bindings": [
+                  {
+                    "targetProperty": "ItemsSource",
+                    "viewModelProperty": "ListItems",
+                    "mode": "default",
+                    "customDataType": "ObservableCollection<string>"
+                  },
+                  {
+                    "targetProperty": "SelectedItem",
+                    "viewModelProperty": "SelectedListItem",
+                    "mode": "twoWay",
+                    "customDataType": "string?"
+                  }
+                ],
+                "events": [],
+                "children": []
+              },
+              {
+                "id": "evt_date",
+                "name": "EventDatePicker",
+                "type": "datePicker",
+                "margin": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "horizontalAlignment": "stretch",
+                "verticalAlignment": "stretch",
+                "opacity": 1,
+                "isEnabled": true,
+                "isVisible": true,
+                "zIndex": 0,
+                "gridRow": 0,
+                "gridColumn": 0,
+                "gridRowSpan": 1,
+                "gridColumnSpan": 1,
+                "rowDefinitions": [],
+                "columnDefinitions": [],
+                "useRelativePath": true,
+                "initBitmap": false,
+                "bitmapBackgroundColor": "#F0F0F0",
+                "autoSize": false,
+                "customProperties": {},
+                "bindings": [
+                  {
+                    "targetProperty": "SelectedDate",
+                    "viewModelProperty": "SelectedDate",
+                    "mode": "default"
+                  }
+                ],
+                "events": [],
+                "children": []
+              },
+              {
+                "id": "evt_time",
+                "name": "EventTimePicker",
+                "type": "timePicker",
+                "margin": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "horizontalAlignment": "stretch",
+                "verticalAlignment": "stretch",
+                "opacity": 1,
+                "isEnabled": true,
+                "isVisible": true,
+                "zIndex": 0,
+                "gridRow": 0,
+                "gridColumn": 0,
+                "gridRowSpan": 1,
+                "gridColumnSpan": 1,
+                "rowDefinitions": [],
+                "columnDefinitions": [],
+                "useRelativePath": true,
+                "initBitmap": false,
+                "bitmapBackgroundColor": "#F0F0F0",
+                "autoSize": false,
+                "customProperties": {},
+                "bindings": [
+                  {
+                    "targetProperty": "SelectedTime",
+                    "viewModelProperty": "SelectedTime",
+                    "mode": "default"
+                  }
+                ],
+                "events": [],
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "main_scroll",
+            "name": "MainScrollViewer",
+            "type": "scrollViewer",
+            "width": 300,
+            "height": 120,
+            "margin": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "padding": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "horizontalAlignment": "stretch",
+            "verticalAlignment": "stretch",
+            "opacity": 1,
+            "isEnabled": true,
+            "isVisible": true,
+            "zIndex": 0,
+            "gridRow": 0,
+            "gridColumn": 0,
+            "gridRowSpan": 1,
+            "gridColumnSpan": 1,
+            "dock": "bottom",
+            "rowDefinitions": [],
+            "columnDefinitions": [],
+            "useRelativePath": true,
+            "initBitmap": false,
+            "bitmapBackgroundColor": "#F0F0F0",
+            "autoSize": false,
+            "customProperties": {},
+            "bindings": [],
+            "events": [],
+            "children": [
+              {
+                "id": "scroll_lbl",
+                "name": "ScrollTextBlock",
+                "type": "textBlock",
+                "margin": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "padding": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 0,
+                  "bottom": 0
+                },
+                "horizontalAlignment": "stretch",
+                "verticalAlignment": "stretch",
+                "opacity": 1,
+                "isEnabled": true,
+                "isVisible": true,
+                "zIndex": 0,
+                "gridRow": 0,
+                "gridColumn": 0,
+                "gridRowSpan": 1,
+                "gridColumnSpan": 1,
+                "rowDefinitions": [],
+                "columnDefinitions": [],
+                "text": "Scrollable Content",
+                "useRelativePath": true,
+                "initBitmap": false,
+                "bitmapBackgroundColor": "#F0F0F0",
+                "autoSize": false,
+                "customProperties": {},
+                "bindings": [],
+                "events": [],
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "card_border",
+        "name": "CardBorder",
+        "type": "border",
+        "width": 220,
+        "height": 90,
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "canvasLeft": 10,
+        "canvasTop": 430,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "background": "#27272A",
+        "borderBrush": "#3B82F6",
+        "borderThickness": {
+          "left": 2,
+          "top": 2,
+          "right": 2,
+          "bottom": 2
+        },
+        "cornerRadius": {
+          "topLeft": 8,
+          "topRight": 8,
+          "bottomRight": 8,
+          "bottomLeft": 8
+        },
+        "boxShadow": {
+          "offsetX": 0,
+          "offsetY": 4,
+          "blur": 12,
+          "spread": 0,
+          "color": "#40000000",
+          "isInset": false
+        },
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [],
+        "children": [
+          {
+            "id": "border_btn",
+            "name": "BorderChildButton",
+            "type": "button",
+            "margin": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "padding": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            },
+            "horizontalAlignment": "stretch",
+            "verticalAlignment": "stretch",
+            "opacity": 1,
+            "isEnabled": true,
+            "isVisible": true,
+            "zIndex": 0,
+            "gridRow": 0,
+            "gridColumn": 0,
+            "gridRowSpan": 1,
+            "gridColumnSpan": 1,
+            "rowDefinitions": [],
+            "columnDefinitions": [],
+            "content": "Inside Border",
+            "useRelativePath": true,
+            "initBitmap": false,
+            "bitmapBackgroundColor": "#F0F0F0",
+            "autoSize": false,
+            "customProperties": {},
+            "bindings": [],
+            "events": [],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "users_grid",
+        "name": "UsersDataGrid",
+        "type": "dataGrid",
+        "width": 320,
+        "height": 140,
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "canvasLeft": 250,
+        "canvasTop": 430,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [
+          {
+            "targetProperty": "ItemsSource",
+            "viewModelProperty": "GridRows",
+            "mode": "default",
+            "customDataType": "ObservableCollection<string>"
+          }
+        ],
+        "events": [],
+        "children": []
+      },
+      {
+        "id": "logo_image",
+        "name": "LogoImage",
+        "type": "image",
+        "width": 64,
+        "height": 64,
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "canvasLeft": 590,
+        "canvasTop": 350,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "source": "D:\\program\\CS\\Avalonia-Form-Generator\\tests\\fixtures\\cross-platform\\sample_asset.png",
+        "stretch": "uniform",
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [],
+        "children": []
+      },
+      {
+        "id": "init_pic",
+        "name": "InitPictureBox",
+        "type": "pictureBox",
+        "width": 64,
+        "height": 64,
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "canvasLeft": 670,
+        "canvasTop": 350,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "stretch": "fill",
+        "useRelativePath": true,
+        "initBitmap": true,
+        "bitmapBackgroundColor": "#112233",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [],
+        "children": []
+      },
+      {
+        "id": "asset_pic",
+        "name": "AssetPictureBox",
+        "type": "pictureBox",
+        "width": 64,
+        "height": 64,
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "canvasLeft": 750,
+        "canvasTop": 350,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "source": "D:\\program\\CS\\Avalonia-Form-Generator\\tests\\fixtures\\cross-platform\\sample_asset.png",
+        "stretch": "uniformToFill",
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [],
+        "children": []
+      },
+      {
+        "id": "video_player",
+        "name": "VideoPlayer",
+        "type": "mediaPlayer",
+        "width": 320,
+        "height": 220,
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "canvasLeft": 830,
+        "canvasTop": 350,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "source": "D:\\program\\CS\\Avalonia-Form-Generator\\tests\\fixtures\\cross-platform\\sample_asset.png",
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "autoPlay": false,
+        "isLooping": true,
+        "volume": 0.75,
+        "customProperties": {},
+        "bindings": [],
+        "events": [],
+        "children": []
+      },
+      {
+        "id": "debug_console",
+        "name": "AppDebugConsole",
+        "type": "debugConsole",
+        "width": 560,
+        "height": 180,
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "canvasLeft": 10,
+        "canvasTop": 580,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "text": "Verifier Console",
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [],
+        "children": []
+      },
+      {
+        "id": "poll_timer",
+        "name": "PollTimer",
+        "type": "dispatcherTimer",
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "interval": 50,
+        "customProperties": {},
+        "bindings": [],
+        "events": [
+          {
+            "eventName": "Tick",
+            "commandProperty": "TimerTickCommand",
+            "isAsync": false,
+            "isConstantParameter": false,
+            "parameters": []
+          }
+        ],
+        "children": []
+      },
+      {
+        "id": "bg_worker",
+        "name": "BgWorker",
+        "type": "backgroundWorker",
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [
+          {
+            "eventName": "DoWork",
+            "commandProperty": "WorkerDoWorkCommand",
+            "isAsync": false,
+            "isConstantParameter": false,
+            "parameters": []
+          }
+        ],
+        "children": []
+      },
+      {
+        "id": "ble_client",
+        "name": "BleClient",
+        "type": "bluetoothClient",
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [
+          {
+            "eventName": "Connected",
+            "commandProperty": "BleConnectedCommand",
+            "isAsync": false,
+            "isConstantParameter": false,
+            "parameters": []
+          },
+          {
+            "eventName": "DataReceived",
+            "commandProperty": "BleDataCommand",
+            "isAsync": false,
+            "isConstantParameter": false,
+            "parameters": []
+          }
+        ],
+        "children": []
+      },
+      {
+        "id": "com_port",
+        "name": "ComPort",
+        "type": "serialPortService",
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [
+          {
+            "eventName": "DataReceived",
+            "commandProperty": "ComDataCommand",
+            "isAsync": false,
+            "isConstantParameter": false,
+            "parameters": []
+          }
+        ],
+        "children": []
+      },
+      {
+        "id": "open_dlg",
+        "name": "OpenDlg",
+        "type": "openFileDialog",
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [
+          {
+            "eventName": "FileOk",
+            "commandProperty": "FileOpenedCommand",
+            "isAsync": false,
+            "isConstantParameter": false,
+            "parameters": []
+          }
+        ],
+        "children": []
+      },
+      {
+        "id": "save_dlg",
+        "name": "SaveDlg",
+        "type": "saveFileDialog",
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [
+          {
+            "eventName": "FileOk",
+            "commandProperty": "FileSavedCommand",
+            "isAsync": false,
+            "isConstantParameter": false,
+            "parameters": []
+          }
+        ],
+        "children": []
+      },
+      {
+        "id": "msg_box",
+        "name": "MsgBox",
+        "type": "messageBox",
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "customProperties": {},
+        "bindings": [],
+        "events": [
+          {
+            "eventName": "Confirmed",
+            "commandProperty": "MsgConfirmedCommand",
+            "isAsync": false,
+            "isConstantParameter": false,
+            "parameters": []
+          }
+        ],
+        "children": []
+      },
+      {
+        "id": "ast_logic",
+        "name": "AstMathService",
+        "type": "logicFunction",
+        "margin": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "padding": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "horizontalAlignment": "stretch",
+        "verticalAlignment": "stretch",
+        "opacity": 1,
+        "isEnabled": true,
+        "isVisible": true,
+        "zIndex": 0,
+        "gridRow": 0,
+        "gridColumn": 0,
+        "gridRowSpan": 1,
+        "gridColumnSpan": 1,
+        "rowDefinitions": [],
+        "columnDefinitions": [],
+        "useRelativePath": true,
+        "initBitmap": false,
+        "bitmapBackgroundColor": "#F0F0F0",
+        "autoSize": false,
+        "logicFunction": {
+          "id": "de63865ccbd94eacbe97dc3980fb52f0",
+          "name": "Square",
+          "returnType": "int",
+          "isAsync": false,
+          "language": "cSharp",
+          "customImplementation": "return x * x;",
+          "parameters": [
+            {
+              "name": "x",
+              "type": "int"
+            }
+          ]
+        },
+        "targetNamespace": "Verify.AstLogic",
+        "targetLanguage": "cSharp",
+        "customProperties": {},
+        "bindings": [],
+        "events": [],
+        "children": []
+      }
+    ]
+  }
+}
