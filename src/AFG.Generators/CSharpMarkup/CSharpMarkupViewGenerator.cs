@@ -620,6 +620,16 @@ public sealed class CSharpMarkupViewGenerator : ICodeGenerator
             sb.AppendLine($"{innerIndent}.Value({node.Value.Value.ToString(CultureInfo.InvariantCulture)})");
         }
 
+        if (!boundProps.Contains("Minimum") && node.Minimum.HasValue)
+        {
+            sb.AppendLine($"{innerIndent}.Minimum({node.Minimum.Value.ToString(CultureInfo.InvariantCulture)})");
+        }
+
+        if (!boundProps.Contains("Maximum") && node.Maximum.HasValue)
+        {
+            sb.AppendLine($"{innerIndent}.Maximum({node.Maximum.Value.ToString(CultureInfo.InvariantCulture)})");
+        }
+
         if (!boundProps.Contains("FontSize") && node.FontSize.HasValue)
         {
             sb.AppendLine($"{innerIndent}.FontSize({node.FontSize.Value.ToString(CultureInfo.InvariantCulture)})");
@@ -849,26 +859,74 @@ public sealed class CSharpMarkupViewGenerator : ICodeGenerator
 
         if (visualChildren.Count > 0)
         {
-            var isBorder = node.Type == ControlType.Border;
-            var containerMethod = isBorder ? "Child" : "Children";
-            sb.AppendLine($"{innerIndent}.{containerMethod}(");
-            for (var i = 0; i < visualChildren.Count; i++)
+            if (node.Type == ControlType.ScrollViewer)
             {
-                var childCode = GenerateNodeCode(
-                    visualChildren[i],
-                    indentLevel + 2,
-                    viewModelClassName,
-                    useCompiledBindings,
-                    parentNode: node,
-                    rootNamespace: rootNamespace,
-                    fieldMap: fieldMap,
-                    architectureMode: architectureMode,
-                    codeBehindMethodStubs: codeBehindMethodStubs);
-                var isLast = i == visualChildren.Count - 1;
-                var trailingComma = isLast ? string.Empty : ",";
-                sb.AppendLine($"{childCode}{trailingComma}");
+                if (visualChildren.Count == 1)
+                {
+                    var childCode = GenerateNodeCode(
+                        visualChildren[0],
+                        indentLevel + 2,
+                        viewModelClassName,
+                        useCompiledBindings,
+                        parentNode: node,
+                        rootNamespace: rootNamespace,
+                        fieldMap: fieldMap,
+                        architectureMode: architectureMode,
+                        codeBehindMethodStubs: codeBehindMethodStubs);
+                    sb.AppendLine($"{innerIndent}.Content(");
+                    sb.AppendLine(childCode);
+                    sb.Append($"{innerIndent})");
+                }
+                else
+                {
+                    var childIndent = new string(' ', (indentLevel + 2) * 4);
+                    var subIndent = new string(' ', (indentLevel + 3) * 4);
+                    sb.AppendLine($"{innerIndent}.Content(");
+                    sb.AppendLine($"{childIndent}new StackPanel()");
+                    sb.AppendLine($"{subIndent}.Children(");
+                    for (var i = 0; i < visualChildren.Count; i++)
+                    {
+                        var childCode = GenerateNodeCode(
+                            visualChildren[i],
+                            indentLevel + 4,
+                            viewModelClassName,
+                            useCompiledBindings,
+                            parentNode: node,
+                            rootNamespace: rootNamespace,
+                            fieldMap: fieldMap,
+                            architectureMode: architectureMode,
+                            codeBehindMethodStubs: codeBehindMethodStubs);
+                        var isLast = i == visualChildren.Count - 1;
+                        var trailingComma = isLast ? string.Empty : ",";
+                        sb.AppendLine($"{childCode}{trailingComma}");
+                    }
+                    sb.AppendLine($"{subIndent})");
+                    sb.Append($"{innerIndent})");
+                }
             }
-            sb.Append($"{innerIndent})");
+            else
+            {
+                var isBorder = node.Type == ControlType.Border;
+                var containerMethod = isBorder ? "Child" : "Children";
+                sb.AppendLine($"{innerIndent}.{containerMethod}(");
+                for (var i = 0; i < visualChildren.Count; i++)
+                {
+                    var childCode = GenerateNodeCode(
+                        visualChildren[i],
+                        indentLevel + 2,
+                        viewModelClassName,
+                        useCompiledBindings,
+                        parentNode: node,
+                        rootNamespace: rootNamespace,
+                        fieldMap: fieldMap,
+                        architectureMode: architectureMode,
+                        codeBehindMethodStubs: codeBehindMethodStubs);
+                    var isLast = i == visualChildren.Count - 1;
+                    var trailingComma = isLast ? string.Empty : ",";
+                    sb.AppendLine($"{childCode}{trailingComma}");
+                }
+                sb.Append($"{innerIndent})");
+            }
         }
 
         return sb.ToString().TrimEnd();

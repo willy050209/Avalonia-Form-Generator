@@ -108,4 +108,88 @@ public sealed class VisualBasicGeneratorTests
         result.Content.Should().Contain("Public ReadOnly Property SearchCommand As IRelayCommand = New RelayCommand(AddressOf Search)");
         result.Content.Should().Contain("Private Sub Search()");
     }
+
+    [Fact]
+    public void Generate_VisualBasicView_PureMvvmCodeBehindDialogsAndContainers_ShouldQualifyServicesAndWireEvents()
+    {
+        // Arrange
+        var doc = new FormDocument
+        {
+            ViewClassName = "MainFormView",
+            ViewModelClassName = "MainFormViewModel",
+            ArchitectureMode = ArchitectureMode.PureMvvm,
+            RootNode = new AstNode
+            {
+                Id = "root",
+                Type = ControlType.Border,
+                Children = [
+                    new AstNode
+                    {
+                        Id = "dg",
+                        Name = "UsersGrid",
+                        Type = ControlType.DataGrid,
+                        Bindings = [new BindingDefinition { TargetProperty = "ItemsSource", ViewModelProperty = "Users" }]
+                    },
+                    new AstNode
+                    {
+                        Id = "dlgOpen",
+                        Name = "FilePicker",
+                        Type = ControlType.OpenFileDialog
+                    },
+                    new AstNode
+                    {
+                        Id = "dlgSave",
+                        Name = "ExportPicker",
+                        Type = ControlType.SaveFileDialog
+                    },
+                    new AstNode
+                    {
+                        Id = "msgBox",
+                        Name = "AlertBox",
+                        Type = ControlType.MessageBox
+                    }
+                ]
+            }
+        };
+
+        // Act
+        var pureView = _viewGen.Generate(doc);
+
+        // Assert PureMvvm
+        pureView.Content.Should().NotContain("Private WithEvents _usersGrid");
+        pureView.Content.Should().Contain("rootControl.Child =");
+        pureView.Content.Should().Contain("New DataGrid()");
+
+        // Arrange CodeBehind
+        var codeBehindDoc = new FormDocument
+        {
+            ViewClassName = "MainFormView",
+            ViewModelClassName = "MainFormViewModel",
+            ArchitectureMode = ArchitectureMode.CodeBehind,
+            RootNode = doc.RootNode with
+            {
+                Children = [
+                    ..doc.RootNode.Children,
+                    new AstNode
+                    {
+                        Id = "btnSave",
+                        Name = "SaveButton",
+                        Type = ControlType.Button,
+                        Content = "Save",
+                        Events = [new EventMappingDefinition { EventName = "Click", CommandProperty = "OnSaveClicked" }]
+                    }
+                ]
+            }
+        };
+
+        // Act
+        var codeBehindView = _viewGen.Generate(codeBehindDoc);
+
+        // Assert CodeBehind (避免 BC30561 命名衝突 & 產生事件處理器)
+        codeBehindView.Content.Should().Contain("As Services.OpenFileDialog = New Services.OpenFileDialog()");
+        codeBehindView.Content.Should().Contain("As Services.SaveFileDialog = New Services.SaveFileDialog()");
+        codeBehindView.Content.Should().Contain("As Services.MessageBox = New Services.MessageBox()");
+        codeBehindView.Content.Should().Contain("AddHandler rootControl_child2.Click, AddressOf OnSaveClicked");
+        codeBehindView.Content.Should().Contain("Private Sub OnSaveClicked(sender As Object, e As RoutedEventArgs)");
+    }
 }

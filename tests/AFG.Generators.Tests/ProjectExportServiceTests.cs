@@ -1657,7 +1657,7 @@ public sealed class ProjectExportServiceTests
         files.Should().Contain(f => f.FileName == manifest);
 
         var projFile = files.First(f => f.FileName == androidProj);
-        projFile.Content.Should().Contain("<ProjectReference Include=\"..\\FSMobileApp.Shared\\FSMobileApp.Shared.fsproj\" />");
+        projFile.Content.Should().Contain("<ProjectReference Include=\"../FSMobileApp.Shared/FSMobileApp.Shared.fsproj\" />");
     }
 
     [Fact]
@@ -1699,7 +1699,7 @@ public sealed class ProjectExportServiceTests
         files.Should().Contain(f => f.FileName == manifest);
 
         var projFile = files.First(f => f.FileName == androidProj);
-        projFile.Content.Should().Contain("<ProjectReference Include=\"..\\VBMobileApp.Shared\\VBMobileApp.Shared.vbproj\" />");
+        projFile.Content.Should().Contain("<ProjectReference Include=\"../VBMobileApp.Shared/VBMobileApp.Shared.vbproj\" />");
     }
 
     [Fact]
@@ -2585,6 +2585,45 @@ public sealed class ProjectExportServiceTests
                 catch { }
             }
         }
+    }
+
+    [Theory]
+    [InlineData(TargetLanguage.CSharp, ".csproj")]
+    [InlineData(TargetLanguage.FSharp, ".fsproj")]
+    [InlineData(TargetLanguage.VisualBasic, ".vbproj")]
+    public void GenerateFullProject_WithDataGrid_ShouldIncludeDataGridPackageRefAndForwardSlashPaths(
+        TargetLanguage language,
+        string projExt)
+    {
+        // Arrange
+        var doc = new FormDocument
+        {
+            ViewClassName = "GridView",
+            ViewModelClassName = "GridViewModel",
+            TargetLanguage = language,
+            RootNode = new AstNode
+            {
+                Type = ControlType.Grid,
+                Children = [
+                    new AstNode
+                    {
+                        Id = "gridMain",
+                        Name = "MainDataGrid",
+                        Type = ControlType.DataGrid
+                    }
+                ]
+            }
+        };
+
+        // Act
+        var files = _exportService.GenerateFullProject(doc, new ProjectExportOptions(IncludeMobileProject: false, CustomProjectName: "CrossPlatformGridApp"));
+        var sharedProj = files.First(f => f.FileName.EndsWith($"Shared{projExt}", StringComparison.OrdinalIgnoreCase));
+        var desktopProj = files.First(f => f.FileName.EndsWith($"Desktop{projExt}", StringComparison.OrdinalIgnoreCase));
+
+        // Assert
+        sharedProj.Content.Should().Contain("Include=\"Avalonia.Controls.DataGrid\"");
+        desktopProj.Content.Should().NotContain("\\CrossPlatformGridApp.Shared\\");
+        desktopProj.Content.Should().Contain("CrossPlatformGridApp.Shared/CrossPlatformGridApp.Shared");
     }
 }
 

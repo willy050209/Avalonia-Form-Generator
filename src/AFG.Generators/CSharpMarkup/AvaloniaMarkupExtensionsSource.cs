@@ -540,6 +540,24 @@ public static class AvaloniaMarkupExtensionsSource
             return control;
         }
 
+        public static T Minimum<T>(this T control, double minimum) where T : Control
+        {
+            if (control is RangeBase rb)
+            {
+                rb.Minimum = minimum;
+            }
+            return control;
+        }
+
+        public static T Maximum<T>(this T control, double maximum) where T : Control
+        {
+            if (control is RangeBase rb)
+            {
+                rb.Maximum = maximum;
+            }
+            return control;
+        }
+
         public static T Value<T>(this T control, string path, BindingMode mode = BindingMode.Default) where T : Control
         {
             if (control is RangeBase rb)
@@ -997,40 +1015,109 @@ public static class AvaloniaMarkupExtensionsSource
         public static RangeBase OnValueChanged(this RangeBase rb, EventHandler<RangeBaseValueChangedEventArgs> handler) { rb.ValueChanged += handler; return rb; }
         public static RangeBase OnValueChanged(this RangeBase rb, Action handler) { rb.ValueChanged += (s, e) => handler(); return rb; }
 
-        public static T ItemsSource<T>(this T control, string path, BindingMode mode = BindingMode.Default) where T : ItemsControl
+        public static T ItemsSource<T>(this T control, string path, BindingMode mode = BindingMode.Default) where T : Control
         {
-            control.Bind(ItemsControl.ItemsSourceProperty, new Binding(path) { Mode = mode });
+            if (control is ItemsControl ic)
+            {
+                ic.Bind(ItemsControl.ItemsSourceProperty, new Binding(path) { Mode = mode });
+            }
+            else if (AvaloniaPropertyRegistry.Instance.FindRegistered(control, "ItemsSource") is { } prop)
+            {
+                control.Bind(prop, new Binding(path) { Mode = mode });
+            }
             return control;
         }
 
-        public static T ItemsSource<T, TVm, TProp>(this T control, Expression<Func<TVm, TProp>> expr, BindingMode mode = BindingMode.Default) where T : ItemsControl
+        public static T ItemsSource<T, TVm, TProp>(this T control, Expression<Func<TVm, TProp>> expr, BindingMode mode = BindingMode.Default) where T : Control
         {
-            control.Bind(ItemsControl.ItemsSourceProperty, new Binding(GetPropertyPath(expr)) { Mode = mode });
+            var path = GetPropertyPath(expr);
+            if (control is ItemsControl ic)
+            {
+                ic.Bind(ItemsControl.ItemsSourceProperty, new Binding(path) { Mode = mode });
+            }
+            else if (AvaloniaPropertyRegistry.Instance.FindRegistered(control, "ItemsSource") is { } prop)
+            {
+                control.Bind(prop, new Binding(path) { Mode = mode });
+            }
             return control;
         }
 
-        public static T SelectedItem<T>(this T control, string path, BindingMode mode = BindingMode.Default) where T : SelectingItemsControl
+        public static T SelectedItem<T>(this T control, string path, BindingMode mode = BindingMode.Default) where T : Control
         {
-            control.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(path) { Mode = mode });
+            if (control is SelectingItemsControl sic)
+            {
+                sic.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(path) { Mode = mode });
+            }
+            else if (AvaloniaPropertyRegistry.Instance.FindRegistered(control, "SelectedItem") is { } prop)
+            {
+                control.Bind(prop, new Binding(path) { Mode = mode });
+            }
             return control;
         }
 
-        public static T SelectedItem<T, TVm, TProp>(this T control, Expression<Func<TVm, TProp>> expr, BindingMode mode = BindingMode.Default) where T : SelectingItemsControl
+        public static T SelectedItem<T, TVm, TProp>(this T control, Expression<Func<TVm, TProp>> expr, BindingMode mode = BindingMode.Default) where T : Control
         {
-            control.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(GetPropertyPath(expr)) { Mode = mode });
+            var path = GetPropertyPath(expr);
+            if (control is SelectingItemsControl sic)
+            {
+                sic.Bind(SelectingItemsControl.SelectedItemProperty, new Binding(path) { Mode = mode });
+            }
+            else if (AvaloniaPropertyRegistry.Instance.FindRegistered(control, "SelectedItem") is { } prop)
+            {
+                control.Bind(prop, new Binding(path) { Mode = mode });
+            }
             return control;
         }
 
-        public static T SelectedIndex<T>(this T control, string path, BindingMode mode = BindingMode.Default) where T : SelectingItemsControl
+        public static T SelectedIndex<T>(this T control, string path, BindingMode mode = BindingMode.Default) where T : Control
         {
-            control.Bind(SelectingItemsControl.SelectedIndexProperty, new Binding(path) { Mode = mode });
+            if (control is SelectingItemsControl sic)
+            {
+                sic.Bind(SelectingItemsControl.SelectedIndexProperty, new Binding(path) { Mode = mode });
+            }
+            else if (AvaloniaPropertyRegistry.Instance.FindRegistered(control, "SelectedIndex") is { } prop)
+            {
+                control.Bind(prop, new Binding(path) { Mode = mode });
+            }
             return control;
         }
 
-        public static T SelectedIndex<T, TVm, TProp>(this T control, Expression<Func<TVm, TProp>> expr, BindingMode mode = BindingMode.Default) where T : SelectingItemsControl
+        public static T SelectedIndex<T, TVm, TProp>(this T control, Expression<Func<TVm, TProp>> expr, BindingMode mode = BindingMode.Default) where T : Control
         {
-            control.Bind(SelectingItemsControl.SelectedIndexProperty, new Binding(GetPropertyPath(expr)) { Mode = mode });
+            var path = GetPropertyPath(expr);
+            if (control is SelectingItemsControl sic)
+            {
+                sic.Bind(SelectingItemsControl.SelectedIndexProperty, new Binding(path) { Mode = mode });
+            }
+            else if (AvaloniaPropertyRegistry.Instance.FindRegistered(control, "SelectedIndex") is { } prop)
+            {
+                control.Bind(prop, new Binding(path) { Mode = mode });
+            }
             return control;
+        }
+
+        public static DatePicker SelectedDate(this DatePicker dp, DateTimeOffset? date) { dp.SelectedDate = date; return dp; }
+        public static DatePicker SelectedDate(this DatePicker dp, string path, BindingMode mode = BindingMode.Default)
+        {
+            dp.Bind(DatePicker.SelectedDateProperty, new Binding(path) { Mode = mode });
+            return dp;
+        }
+        public static DatePicker SelectedDate<TVm, TProp>(this DatePicker dp, Expression<Func<TVm, TProp>> expr, BindingMode mode = BindingMode.Default)
+        {
+            dp.Bind(DatePicker.SelectedDateProperty, new Binding(GetPropertyPath(expr)) { Mode = mode });
+            return dp;
+        }
+
+        public static TimePicker SelectedTime(this TimePicker tp, TimeSpan? time) { tp.SelectedTime = time; return tp; }
+        public static TimePicker SelectedTime(this TimePicker tp, string path, BindingMode mode = BindingMode.Default)
+        {
+            tp.Bind(TimePicker.SelectedTimeProperty, new Binding(path) { Mode = mode });
+            return tp;
+        }
+        public static TimePicker SelectedTime<TVm, TProp>(this TimePicker tp, Expression<Func<TVm, TProp>> expr, BindingMode mode = BindingMode.Default)
+        {
+            tp.Bind(TimePicker.SelectedTimeProperty, new Binding(GetPropertyPath(expr)) { Mode = mode });
+            return tp;
         }
 
         // 5. 影像控制項 (Image / PictureBox) 專屬擴充

@@ -6,6 +6,7 @@ using System.Text;
 using AFG.Core.Enums;
 using AFG.Core.Models.Ast;
 using AFG.Generators.Abstractions;
+using AFG.Generators.Roslyn;
 
 namespace AFG.Generators.FSharp;
 
@@ -54,6 +55,25 @@ public sealed class FSharpViewModelGenerator : ICodeGenerator
             }
         }
 
+        var hasDebugConsole = allNodes.Any(n => n.Type == ControlType.DebugConsole);
+        if (hasDebugConsole)
+        {
+            if (!properties.ContainsKey("LogEntries"))
+            {
+                properties["LogEntries"] = ("ObservableCollection<LogEntry>", "ObservableCollection<LogEntry>()");
+            }
+            if (!commands.ContainsKey("ClearLogsCommand"))
+            {
+                commands["ClearLogsCommand"] = (false, null);
+            }
+        }
+
+        var nonVisualComponents = allNodes
+            .Where(n => n.Type is ControlType.DispatcherTimer or ControlType.BackgroundWorker
+                              or ControlType.BluetoothClient or ControlType.SerialPortService
+                              or ControlType.OpenFileDialog or ControlType.SaveFileDialog or ControlType.MessageBox)
+            .ToList();
+
         var services = document.InjectedServices ?? [];
         var sb = new StringBuilder();
 
@@ -62,16 +82,33 @@ public sealed class FSharpViewModelGenerator : ICodeGenerator
         sb.AppendLine($"namespace {document.RootNamespace}");
         sb.AppendLine();
         sb.AppendLine("open System");
+        sb.AppendLine("open System.Collections.Generic");
         sb.AppendLine("open System.Collections.ObjectModel");
         sb.AppendLine("open System.ComponentModel");
         sb.AppendLine("open System.Threading.Tasks");
+        sb.AppendLine("open System.Windows.Input");
+        sb.AppendLine("open Avalonia.Threading");
         sb.AppendLine("open CommunityToolkit.Mvvm.ComponentModel");
         sb.AppendLine("open CommunityToolkit.Mvvm.Input");
+        sb.AppendLine("open Microsoft.Extensions.Logging");
+        sb.AppendLine($"open {document.RootNamespace}.Controls");
+        sb.AppendLine($"open {document.RootNamespace}.Services");
         sb.AppendLine();
 
         // 建構子參數 (Injected Services)
-        var ctorParams = services.Count > 0
-            ? "(" + string.Join(", ", services.Select(s => $"{ToCamelCase(s.InterfaceName.StartsWith('I') ? s.InterfaceName[1..] : s.InterfaceName)}: {s.InterfaceName}")) + ")"
+        var ctorParamsList = new List<string>();
+        foreach (var s in services)
+        {
+            var pName = ToCamelCase(s.InterfaceName.StartsWith('I') ? s.InterfaceName[1..] : s.InterfaceName);
+            ctorParamsList.Add($"{pName}: {s.InterfaceName}");
+        }
+        if (hasDebugConsole)
+        {
+            ctorParamsList.Add("logService: InMemoryLogService");
+            ctorParamsList.Add($"logger: ILogger<{document.ViewModelClassName}>");
+        }
+        var ctorParams = ctorParamsList.Count > 0
+            ? "(" + string.Join(", ", ctorParamsList) + ")"
             : "()";
 
         sb.AppendLine($"type {document.ViewModelClassName}{ctorParams} as this =");
@@ -90,6 +127,49 @@ public sealed class FSharpViewModelGenerator : ICodeGenerator
             sb.AppendLine();
         }
 
+        if (hasDebugConsole)
+        {
+            sb.AppendLine("    let _logService = logService");
+            sb.AppendLine("    let _logger = logger");
+            sb.AppendLine();
+        }
+
+        // 不可視元件欄位
+        var nonVisualFieldMap = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (nonVisualComponents.Count > 0)
+        {
+            sb.AppendLine("    // 不可視元件、硬體通訊與對話方塊");
+            var usedNv = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var comp in nonVisualComponents)
+            {
+                var raw = !string.IsNullOrWhiteSpace(comp.Name) ? comp.Name.Trim() : comp.Type.ToString();
+                var baseName = "_" + ToCamelCase(CSharpSyntaxSanitizer.SanitizeIdentifier(raw));
+                var nvField = baseName;
+                var idx = 1;
+                while (!usedNv.Add(nvField))
+                {
+                    nvField = $"{baseName}_{idx++}";
+                }
+                nonVisualFieldMap[comp.Id] = nvField;
+
+                var initExpr = comp.Type switch
+                {
+                    ControlType.DispatcherTimer => comp.Interval.HasValue
+                        ? $"DispatcherTimer(Interval = TimeSpan.FromMilliseconds({comp.Interval.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}))"
+                        : "DispatcherTimer()",
+                    ControlType.BackgroundWorker => "BackgroundWorker()",
+                    ControlType.BluetoothClient => "BluetoothClient()",
+                    ControlType.SerialPortService => "SerialPortService()",
+                    ControlType.OpenFileDialog => "OpenFileDialog()",
+                    ControlType.SaveFileDialog => "SaveFileDialog()",
+                    ControlType.MessageBox => "MessageBox()",
+                    _ => "obj()"
+                };
+                sb.AppendLine($"    let {nvField} = new {initExpr}");
+            }
+            sb.AppendLine();
+        }
+
         // 屬性私有欄位
         if (properties.Count > 0)
         {
@@ -97,10 +177,83 @@ public sealed class FSharpViewModelGenerator : ICodeGenerator
             foreach (var (propName, (fsharpType, defVal)) in properties)
             {
                 var fieldName = $"_{ToCamelCase(propName)}";
-                sb.AppendLine($"    let mutable {fieldName} : {fsharpType} = {defVal}");
+                if (hasDebugConsole && propName == "LogEntries")
+                {
+                    sb.AppendLine($"    let mutable {fieldName} : {fsharpType} = if not (isNull (box logService)) then logService.Logs else {defVal}");
+                }
+                else
+                {
+                    sb.AppendLine($"    let mutable {fieldName} : {fsharpType} = {defVal}");
+                }
             }
             sb.AppendLine();
+        }
 
+        // 不可視元件事件掛載：若存在不可視事件，先於 do 區塊前建立可執行的 let 處理常式與命令實例以符合 F# 型別推斷順序
+        var nonVisualEvents = nonVisualComponents
+            .SelectMany(c => c.Events.Where(e => !string.IsNullOrWhiteSpace(e.CommandProperty)).Select(e => (Component: c, Event: e)))
+            .ToList();
+        var letCommandMap = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (nonVisualEvents.Count > 0)
+        {
+            sb.AppendLine("    // 不可視事件前置命令繫結");
+            foreach (var (cmdName, (isAsync, paramType)) in commands)
+            {
+                var actionMethodName = cmdName.EndsWith("Command", StringComparison.Ordinal)
+                    ? cmdName[..^7]
+                    : cmdName;
+                var letFnName = $"_exec{actionMethodName}";
+                var letCmdName = $"_cmd{cmdName}";
+                letCommandMap[cmdName] = letCmdName;
+
+                if (isAsync)
+                {
+                    var paramSig = paramType is not null ? $"(param: {paramType})" : "()";
+                    sb.AppendLine($"    let {letFnName}{paramSig} =");
+                    sb.AppendLine("        task {");
+                    sb.AppendLine("            do! Task.Yield()");
+                    sb.AppendLine("        }");
+                    if (paramType is not null)
+                        sb.AppendLine($"    let {letCmdName} = AsyncRelayCommand<{paramType}>(fun p -> {letFnName}(p))");
+                    else
+                        sb.AppendLine($"    let {letCmdName} = AsyncRelayCommand(fun () -> {letFnName}())");
+                }
+                else if (hasDebugConsole && actionMethodName == "ClearLogs")
+                {
+                    var paramSig = paramType is not null ? $"(param: {paramType})" : "()";
+                    sb.AppendLine($"    let {letFnName}{paramSig} =");
+                    sb.AppendLine("        if not (isNull (box _logService)) then _logService.Clear()");
+                    sb.AppendLine("        _logEntries.Clear()");
+                    if (paramType is not null)
+                        sb.AppendLine($"    let {letCmdName} = RelayCommand<{paramType}>(fun p -> {letFnName}(p))");
+                    else
+                        sb.AppendLine($"    let {letCmdName} = RelayCommand(fun () -> {letFnName}())");
+                }
+                else
+                {
+                    var paramSig = paramType is not null ? $"(param: {paramType})" : "()";
+                    sb.AppendLine($"    let {letFnName}{paramSig} = ()");
+                    if (paramType is not null)
+                        sb.AppendLine($"    let {letCmdName} = RelayCommand<{paramType}>(fun p -> {letFnName}(p))");
+                    else
+                        sb.AppendLine($"    let {letCmdName} = RelayCommand(fun () -> {letFnName}())");
+                }
+            }
+            sb.AppendLine();
+            sb.AppendLine("    do");
+            foreach (var (comp, evt) in nonVisualEvents)
+            {
+                if (!nonVisualFieldMap.TryGetValue(comp.Id, out var nvField)) continue;
+                var cmdName = NormalizeCommandName(evt.CommandProperty);
+                var letCmdName = letCommandMap[cmdName];
+                sb.AppendLine($"        {nvField}.{evt.EventName.Trim()}.Add(fun e -> ({letCmdName} :> ICommand).Execute(box e))");
+            }
+            sb.AppendLine();
+        }
+
+        // 屬性公開存取子
+        if (properties.Count > 0)
+        {
             sb.AppendLine("    // 可觀察屬性公開存取子");
             foreach (var (propName, (fsharpType, _)) in properties)
             {
@@ -118,6 +271,12 @@ public sealed class FSharpViewModelGenerator : ICodeGenerator
             sb.AppendLine("    // RelayCommand 命令公開屬性");
             foreach (var (cmdName, (isAsync, paramType)) in commands)
             {
+                if (letCommandMap.TryGetValue(cmdName, out var letCmdName))
+                {
+                    sb.AppendLine($"    member this.{cmdName} = {letCmdName}");
+                    continue;
+                }
+
                 var actionMethodName = cmdName.EndsWith("Command", StringComparison.Ordinal)
                     ? cmdName[..^7]
                     : cmdName;
@@ -147,28 +306,39 @@ public sealed class FSharpViewModelGenerator : ICodeGenerator
             }
             sb.AppendLine();
 
-            sb.AppendLine("    // 命令執行私有處理常式 (Handler Methods)");
-            foreach (var (cmdName, (isAsync, paramType)) in commands)
+            if (letCommandMap.Count == 0)
             {
-                var actionMethodName = cmdName.EndsWith("Command", StringComparison.Ordinal)
-                    ? cmdName[..^7]
-                    : cmdName;
+                sb.AppendLine("    // 命令執行私有處理常式 (Handler Methods)");
+                foreach (var (cmdName, (isAsync, paramType)) in commands)
+                {
+                    var actionMethodName = cmdName.EndsWith("Command", StringComparison.Ordinal)
+                        ? cmdName[..^7]
+                        : cmdName;
 
-                if (isAsync)
-                {
-                    var paramSig = paramType is not null ? $"(param: {paramType})" : "()";
-                    sb.AppendLine($"    member private this.{actionMethodName}Async{paramSig} =");
-                    sb.AppendLine("        task {");
-                    sb.AppendLine("            do! Task.Yield()");
-                    sb.AppendLine("        }");
-                    sb.AppendLine();
-                }
-                else
-                {
-                    var paramSig = paramType is not null ? $"(param: {paramType})" : "()";
-                    sb.AppendLine($"    member private this.{actionMethodName}{paramSig} =");
-                    sb.AppendLine("        ()");
-                    sb.AppendLine();
+                    if (isAsync)
+                    {
+                        var paramSig = paramType is not null ? $"(param: {paramType})" : "()";
+                        sb.AppendLine($"    member private this.{actionMethodName}Async{paramSig} =");
+                        sb.AppendLine("        task {");
+                        sb.AppendLine("            do! Task.Yield()");
+                        sb.AppendLine("        }");
+                        sb.AppendLine();
+                    }
+                    else if (hasDebugConsole && actionMethodName == "ClearLogs")
+                    {
+                        var paramSig = paramType is not null ? $"(param: {paramType})" : "()";
+                        sb.AppendLine($"    member private this.{actionMethodName}{paramSig} =");
+                        sb.AppendLine("        if not (isNull (box _logService)) then _logService.Clear()");
+                        sb.AppendLine("        this.LogEntries.Clear()");
+                        sb.AppendLine();
+                    }
+                    else
+                    {
+                        var paramSig = paramType is not null ? $"(param: {paramType})" : "()";
+                        sb.AppendLine($"    member private this.{actionMethodName}{paramSig} =");
+                        sb.AppendLine("        ()");
+                        sb.AppendLine();
+                    }
                 }
             }
         }
@@ -187,47 +357,75 @@ public sealed class FSharpViewModelGenerator : ICodeGenerator
             return (mapped, GetDefaultValueForFSharpType(mapped));
         }
 
-        return targetProperty switch
-        {
-            "Text" or "Content" or "Title" or "Watermark" => ("string", "\"\""),
-            "IsChecked" => ("Nullable<bool>", "Nullable(false)"),
-            "IsEnabled" or "IsVisible" or "IsReadOnly" => ("bool", "true"),
-            "Value" or "Minimum" or "Maximum" => ("float", "0.0"),
-            "SelectedIndex" => ("int", "0"),
-            "SelectedItem" => ("obj", "null"),
-            "ItemsSource" => ("ObservableCollection<obj>", "ObservableCollection<obj>()"),
-            _ => ("obj", "null")
-        };
+        var defaultCsType = ControlBindingCatalog.GetDefaultDataType(targetProperty, controlType);
+        var mappedType = MapToFSharpType(defaultCsType);
+        return (mappedType, GetDefaultValueForFSharpType(mappedType));
     }
 
-    private static string MapToFSharpType(string csharpType) => csharpType.Trim() switch
+    private static string MapToFSharpType(string csharpType)
     {
-        "string" or "String" => "string",
-        "int" or "Int32" => "int",
-        "double" or "Double" => "float",
-        "float" or "Single" => "float32",
-        "bool" or "Boolean" => "bool",
-        "decimal" or "Decimal" => "decimal",
-        "object" or "Object" => "obj",
-        "object?" => "obj",
-        _ => csharpType.Trim()
-    };
+        var t = csharpType.Trim();
+        return t switch
+        {
+            "string" or "String" or "string?" or "String?" => "string",
+            "int" or "Int32" => "int",
+            "int?" or "Int32?" => "Nullable<int>",
+            "long" or "Int64" => "int64",
+            "double" or "Double" => "float",
+            "double?" or "Double?" => "Nullable<float>",
+            "float" or "Single" => "float32",
+            "float?" or "Single?" => "Nullable<float32>",
+            "bool" or "Boolean" => "bool",
+            "bool?" or "Boolean?" => "Nullable<bool>",
+            "decimal" or "Decimal" => "decimal",
+            "decimal?" or "Decimal?" => "Nullable<decimal>",
+            "object" or "Object" or "object?" => "obj",
+            "TimeSpan" => "TimeSpan",
+            "TimeSpan?" => "Nullable<TimeSpan>",
+            "DateTime?" or "DateTimeOffset?" => "Nullable<DateTimeOffset>",
+            "DateTime" or "DateTimeOffset" => "DateTimeOffset",
+            "AFG.Core.Enums.MediaState" or "MediaState" => "MediaState",
+            "Avalonia.Media.Stretch" or "AFG.Core.Enums.Stretch" => "Avalonia.Media.Stretch",
+            "Avalonia.Media.IImage?" or "Avalonia.Media.IImage" => "Avalonia.Media.IImage",
+            "Avalonia.Media.Imaging.Bitmap?" or "Avalonia.Media.Imaging.Bitmap" => "Avalonia.Media.Imaging.Bitmap",
+            "Avalonia.Media.Imaging.WriteableBitmap?" or "Avalonia.Media.Imaging.WriteableBitmap" => "Avalonia.Media.Imaging.WriteableBitmap",
+            "ObservableCollection<string>" => "ObservableCollection<string>",
+            "ObservableCollection<object>" => "ObservableCollection<obj>",
+            "ObservableCollection<LogEntry>" => "ObservableCollection<LogEntry>",
+            _ => t.TrimEnd('?')
+        };
+    }
 
     private static string GetDefaultValueForFSharpType(string fsharpType) => fsharpType switch
     {
         "string" => "\"\"",
         "int" => "0",
+        "int64" => "0L",
         "float" => "0.0",
         "float32" => "0.0f",
         "bool" => "false",
         "decimal" => "0M",
+        "TimeSpan" => "TimeSpan.Zero",
+        "DateTimeOffset" => "DateTimeOffset.Now",
+        "MediaState" => "MediaState.Stopped",
+        "Avalonia.Media.Stretch" => "Avalonia.Media.Stretch.Uniform",
+        "ObservableCollection<string>" => "ObservableCollection<string>()",
+        "ObservableCollection<obj>" => "ObservableCollection<obj>()",
+        "ObservableCollection<LogEntry>" => "ObservableCollection<LogEntry>()",
+        _ when fsharpType.StartsWith("Nullable<", StringComparison.Ordinal) => "Nullable()",
         _ => "null"
     };
 
-    private static string NormalizePropertyName(string prop) => char.ToUpperInvariant(prop[0]) + prop[1..];
+    private static string NormalizePropertyName(string prop)
+    {
+        var clean = CSharpSyntaxSanitizer.SanitizeIdentifier(prop.Trim());
+        return char.ToUpperInvariant(clean[0]) + clean[1..];
+    }
+
     private static string NormalizeCommandName(string cmd)
     {
-        var normalized = char.ToUpperInvariant(cmd[0]) + cmd[1..];
+        var clean = CSharpSyntaxSanitizer.SanitizeIdentifier(cmd.Trim());
+        var normalized = char.ToUpperInvariant(clean[0]) + clean[1..];
         return normalized.EndsWith("Command", StringComparison.Ordinal) ? normalized : normalized + "Command";
     }
 

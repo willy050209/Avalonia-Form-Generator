@@ -111,6 +111,17 @@ public static class CppLogicGenerator
             SourceFileType.Service);
 
         // 3. 生成 CMakeLists.txt
+        var cmakeFile = GenerateNativeCMake(libraryName, [$"{className}.cpp"]);
+
+        return (headerFile, cppFile, cmakeFile);
+    }
+
+    /// <summary>
+    /// 彙整多個 C++ 實作檔生成單一 CMakeLists.txt。
+    /// </summary>
+    public static GeneratedSourceFile GenerateNativeCMake(string libraryName, IEnumerable<string> cppFileNames)
+    {
+        var sources = string.Join(" ", cppFileNames.Distinct(StringComparer.OrdinalIgnoreCase));
         var cmakeSb = new StringBuilder();
         cmakeSb.AppendLine("cmake_minimum_required(VERSION 3.16)");
         cmakeSb.AppendLine($"project({libraryName} LANGUAGES C CXX)");
@@ -118,19 +129,17 @@ public static class CppLogicGenerator
         cmakeSb.AppendLine("set(CMAKE_CXX_STANDARD 17)");
         cmakeSb.AppendLine("set(CMAKE_CXX_STANDARD_REQUIRED ON)");
         cmakeSb.AppendLine();
-        cmakeSb.AppendLine($"add_library({libraryName} SHARED {className}.cpp)");
+        cmakeSb.AppendLine($"add_library({libraryName} SHARED {sources})");
         cmakeSb.AppendLine();
         cmakeSb.AppendLine($"set_target_properties({libraryName} PROPERTIES");
         cmakeSb.AppendLine($"    OUTPUT_NAME \"{libraryName}\"");
         cmakeSb.AppendLine("    PREFIX \"\"");
         cmakeSb.AppendLine(")");
 
-        var cmakeFile = new GeneratedSourceFile(
+        return new GeneratedSourceFile(
             "CMakeLists.txt",
             cmakeSb.ToString().TrimEnd() + Environment.NewLine,
             SourceFileType.ProjectFile);
-
-        return (headerFile, cppFile, cmakeFile);
     }
 
     /// <summary>
@@ -256,8 +265,8 @@ public static class CppLogicGenerator
         foreach (var func in service.Functions)
         {
             var exportName = $"{nativeClass}_{func.Name}";
-            var retType = GetCSharpPrimitiveType(func.ReturnType);
-            var pinvokeParams = BuildCSharpPinvokeParams(func.Parameters);
+            var retType = GetFSharpExternType(func.ReturnType);
+            var pinvokeParams = BuildFSharpPinvokeParams(func.Parameters);
             sb.AppendLine($"    [<DllImport(LibName, EntryPoint = \"{exportName}\", CallingConvention = CallingConvention.Cdecl)>]");
             sb.AppendLine($"    extern {retType} Native_{func.Name}({pinvokeParams})");
             sb.AppendLine();
@@ -481,6 +490,36 @@ public static class CppLogicGenerator
             "byte[]" => "byte[]",
             _ => type.Trim()
         };
+    }
+
+    private static string GetFSharpExternType(string type)
+    {
+        var t = (string.IsNullOrWhiteSpace(type) ? "void" : type.Trim()).ToLowerInvariant();
+        return t switch
+        {
+            "void" => "void",
+            "int" or "int32" => "int",
+            "short" or "int16" => "int16",
+            "long" or "int64" => "int64",
+            "float" or "single" => "float32",
+            "double" or "decimal" => "float",
+            "bool" or "boolean" => "bool",
+            "string" => "string",
+            "byte" or "uint8" => "byte",
+            "byte[]" => "byte[]",
+            _ => type.Trim()
+        };
+    }
+
+    private static string BuildFSharpPinvokeParams(ImmutableList<FunctionParameter> parameters)
+    {
+        var list = new List<string>();
+        foreach (var p in parameters)
+        {
+            var pType = GetFSharpExternType(p.Type);
+            list.Add($"{pType} {p.Name}");
+        }
+        return string.Join(", ", list);
     }
 
     private static string GetCSharpReturnType(string returnType, bool isAsync)

@@ -107,4 +107,77 @@ public sealed class FSharpGeneratorTests
         result.Content.Should().Contain("member this.SaveCommand = AsyncRelayCommand(fun () -> this.SaveAsync())");
         result.Content.Should().Contain("member private this.SaveAsync() =");
     }
+
+    [Fact]
+    public void Generate_FSharpViewAndViewModel_PureMvvmCodeBehindAndNonVisualComponents_ShouldHandleEdgeCases()
+    {
+        // Arrange: 1. PureMvvm 模式不應宣告或指派未宣告的 Code-Behind 欄位，且正確處理 Border.Child / ScrollViewer.Content / DataGrid / DebugConsole
+        var pureMvvmDoc = new FormDocument
+        {
+            ViewClassName = "MatrixView",
+            ViewModelClassName = "MatrixViewModel",
+            ArchitectureMode = ArchitectureMode.PureMvvm,
+            RootNode = new AstNode
+            {
+                Id = "root",
+                Type = ControlType.Border,
+                Children = [
+                    new AstNode
+                    {
+                        Id = "scroller",
+                        Name = "MainScroll",
+                        Type = ControlType.ScrollViewer,
+                        Children = [
+                            new AstNode
+                            {
+                                Id = "grid1",
+                                Name = "RowsGrid",
+                                Type = ControlType.DataGrid,
+                                Bindings = [new BindingDefinition { TargetProperty = "ItemsSource", ViewModelProperty = "Rows" }]
+                            },
+                            new AstNode
+                            {
+                                Id = "dbg1",
+                                Name = "AppConsole",
+                                Type = ControlType.DebugConsole
+                            }
+                        ]
+                    },
+                    new AstNode
+                    {
+                        Id = "timer1",
+                        Name = "HeartbeatTimer",
+                        Type = ControlType.DispatcherTimer,
+                        Interval = 50,
+                        Events = [new EventMappingDefinition { EventName = "Tick", CommandProperty = "HeartbeatCommand" }]
+                    }
+                ]
+            }
+        };
+
+        // Act
+        var pureView = _viewGen.Generate(pureMvvmDoc);
+        var pureVm = _vmGen.Generate(pureMvvmDoc);
+
+        // Assert PureMvvm View
+        pureView.Content.Should().NotContain("let mutable _mainScroll");
+        pureView.Content.Should().NotContain("_mainScroll <- rootControl_child1");
+        pureView.Content.Should().Contain("rootControl.Child <-");
+        pureView.Content.Should().Contain("Content <-");
+        pureView.Content.Should().Contain("DataGrid()");
+        pureView.Content.Should().Contain("BorderBrush <- Color.Parse(\"#27272A\") |> SolidColorBrush");
+        pureView.Content.Should().NotContain("DispatcherTimer()\r\n        rootControl.Children");
+
+        // Assert PureMvvm ViewModel (Float interval + let command hoisting before do 避免 FS0072)
+        pureVm.Content.Should().Contain("TimeSpan.FromMilliseconds(50.0)");
+        pureVm.Content.Should().Contain("let _execHeartbeat()");
+        pureVm.Content.Should().Contain("let _cmdHeartbeatCommand = AsyncRelayCommand(");
+        pureVm.Content.Should().Contain("_heartbeatTimer.Tick.Add(fun e -> (_cmdHeartbeatCommand :> ICommand).Execute(box e))");
+
+        // Arrange: 2. CodeBehind 模式應正確掛載可視與不可視事件與處理器 Stub
+        var codeBehindDoc = pureMvvmDoc with { ArchitectureMode = ArchitectureMode.CodeBehind };
+        var codeBehindView = _viewGen.Generate(codeBehindDoc);
+        codeBehindView.Content.Should().Contain("_heartbeatTimer.Tick.Add(fun e -> this.HeartbeatCommand(_heartbeatTimer, e))");
+        codeBehindView.Content.Should().Contain("member private this.HeartbeatCommand(sender: obj, e: EventArgs) =");
+    }
 }

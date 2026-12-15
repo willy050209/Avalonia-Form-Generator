@@ -784,4 +784,41 @@ public sealed class MvvmViewModelGeneratorTests
         var diagnostics = RoslynCompilerService.CheckSyntaxDiagnostics(result.Content);
         diagnostics.Should().BeEmpty();
     }
+
+    [Fact]
+    public void Generate_WithMediaStateBinding_ShouldMapToShortMediaStateType()
+    {
+        // Arrange
+        var doc = new FormDocument
+        {
+            RootNamespace = "MediaApp.ViewModels",
+            ViewClassName = "PlayerView",
+            ViewModelClassName = "PlayerViewModel",
+            RootNode = new AstNode
+            {
+                Name = "RootCanvas",
+                Type = ControlType.Canvas,
+                Children = [
+                    new AstNode
+                    {
+                        Name = "Player",
+                        Type = ControlType.MediaPlayer,
+                        Bindings = [
+                            new BindingDefinition { TargetProperty = "State", ViewModelProperty = "CurrentPlaybackState" }
+                        ]
+                    }
+                ]
+            }
+        };
+
+        // Act
+        var result = _generator.Generate(doc);
+
+        // Assert
+        result.Content.Should().Contain("private MediaState _currentPlaybackState;");
+        result.Content.Should().NotContain("AFG.Core.Enums.MediaState");
+
+        var diagnostics = RoslynCompilerService.CheckSyntaxDiagnostics(result.Content);
+        diagnostics.Should().BeEmpty();
+    }
 }

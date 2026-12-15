@@ -6,6 +6,7 @@ using System.Text;
 using AFG.Core.Enums;
 using AFG.Core.Models.Ast;
 using AFG.Generators.Abstractions;
+using AFG.Generators.Roslyn;
 
 namespace AFG.Generators.VisualBasic;
 
@@ -54,6 +55,25 @@ public sealed class VisualBasicViewModelGenerator : ICodeGenerator
             }
         }
 
+        var hasDebugConsole = allNodes.Any(n => n.Type == ControlType.DebugConsole);
+        if (hasDebugConsole)
+        {
+            if (!properties.ContainsKey("LogEntries"))
+            {
+                properties["LogEntries"] = ("ObservableCollection(Of LogEntry)", "New ObservableCollection(Of LogEntry)()");
+            }
+            if (!commands.ContainsKey("ClearLogsCommand"))
+            {
+                commands["ClearLogsCommand"] = (false, null);
+            }
+        }
+
+        var nonVisualComponents = allNodes
+            .Where(n => n.Type is ControlType.DispatcherTimer or ControlType.BackgroundWorker
+                              or ControlType.BluetoothClient or ControlType.SerialPortService
+                              or ControlType.OpenFileDialog or ControlType.SaveFileDialog or ControlType.MessageBox)
+            .ToList();
+
         var services = document.InjectedServices ?? [];
         var sb = new StringBuilder();
 
@@ -62,11 +82,16 @@ public sealed class VisualBasicViewModelGenerator : ICodeGenerator
         sb.AppendLine("Option Strict On");
         sb.AppendLine();
         sb.AppendLine("Imports System");
+        sb.AppendLine("Imports System.Collections.Generic");
         sb.AppendLine("Imports System.Collections.ObjectModel");
         sb.AppendLine("Imports System.ComponentModel");
         sb.AppendLine("Imports System.Threading.Tasks");
+        sb.AppendLine("Imports Avalonia.Threading");
         sb.AppendLine("Imports CommunityToolkit.Mvvm.ComponentModel");
         sb.AppendLine("Imports CommunityToolkit.Mvvm.Input");
+        sb.AppendLine("Imports Microsoft.Extensions.Logging");
+        sb.AppendLine($"Imports {document.RootNamespace}.Controls");
+        sb.AppendLine($"Imports {document.RootNamespace}.Services");
         sb.AppendLine();
 
         sb.AppendLine($"Namespace {document.RootNamespace}");
@@ -74,7 +99,50 @@ public sealed class VisualBasicViewModelGenerator : ICodeGenerator
         sb.AppendLine("        Inherits ObservableObject");
         sb.AppendLine();
 
+        // 不可視元件、硬體通訊與對話方塊欄位
+        var nonVisualFieldMap = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (nonVisualComponents.Count > 0)
+        {
+            sb.AppendLine("        ' 不可視元件、硬體通訊與對話方塊");
+            var usedNv = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var comp in nonVisualComponents)
+            {
+                var raw = !string.IsNullOrWhiteSpace(comp.Name) ? comp.Name.Trim() : comp.Type.ToString();
+                var baseName = "_" + ToCamelCase(CSharpSyntaxSanitizer.SanitizeIdentifier(raw));
+                var nvField = baseName;
+                var idx = 1;
+                while (!usedNv.Add(nvField))
+                {
+                    nvField = $"{baseName}_{idx++}";
+                }
+                nonVisualFieldMap[comp.Id] = nvField;
+
+                var (vbType, initExpr) = comp.Type switch
+                {
+                    ControlType.DispatcherTimer => ("DispatcherTimer", comp.Interval.HasValue
+                        ? $"New DispatcherTimer() With {{ .Interval = TimeSpan.FromMilliseconds({comp.Interval.Value}) }}"
+                        : "New DispatcherTimer()"),
+                    ControlType.BackgroundWorker => ("BackgroundWorker", "New BackgroundWorker()"),
+                    ControlType.BluetoothClient => ("BluetoothClient", "New BluetoothClient()"),
+                    ControlType.SerialPortService => ("SerialPortService", "New SerialPortService()"),
+                    ControlType.OpenFileDialog => ("Services.OpenFileDialog", "New Services.OpenFileDialog()"),
+                    ControlType.SaveFileDialog => ("Services.SaveFileDialog", "New Services.SaveFileDialog()"),
+                    ControlType.MessageBox => ("Services.MessageBox", "New Services.MessageBox()"),
+                    _ => ("Object", "New Object()")
+                };
+                sb.AppendLine($"        Private ReadOnly {nvField} As {vbType} = {initExpr}");
+            }
+            sb.AppendLine();
+        }
+
         // 注入服務私有欄位
+        if (hasDebugConsole)
+        {
+            sb.AppendLine("        Private ReadOnly _logService As InMemoryLogService");
+            sb.AppendLine($"        Private ReadOnly _logger As ILogger(Of {document.ViewModelClassName})");
+            sb.AppendLine();
+        }
+
         if (services.Count > 0)
         {
             sb.AppendLine("        ' 注入服務相依性");
@@ -98,20 +166,44 @@ public sealed class VisualBasicViewModelGenerator : ICodeGenerator
             sb.AppendLine();
         }
 
+        var nonVisualEvents = nonVisualComponents
+            .SelectMany(c => c.Events.Where(e => !string.IsNullOrWhiteSpace(e.CommandProperty)).Select(e => (Component: c, Event: e)))
+            .ToList();
+
         // 建構子
-        if (services.Count > 0)
+        var ctorParams = new List<string>();
+        foreach (var s in services)
         {
-            sb.AppendLine("        Public Sub New(" + string.Join(", ", services.Select(s => $"{ToCamelCase(s.InterfaceName.StartsWith('I') ? s.InterfaceName[1..] : s.InterfaceName)} As {s.InterfaceName}")) + ")");
+            var pName = ToCamelCase(s.InterfaceName.StartsWith('I') ? s.InterfaceName[1..] : s.InterfaceName);
+            ctorParams.Add($"{pName} As {s.InterfaceName}");
+        }
+        if (hasDebugConsole)
+        {
+            ctorParams.Add("Optional logService As InMemoryLogService = Nothing");
+            ctorParams.Add($"Optional logger As ILogger(Of {document.ViewModelClassName}) = Nothing");
+        }
+
+        if (ctorParams.Count > 0)
+        {
+            sb.AppendLine("        Public Sub New(" + string.Join(", ", ctorParams) + ")");
             foreach (var svc in services)
             {
                 var pName = ToCamelCase(svc.InterfaceName.StartsWith('I') ? svc.InterfaceName[1..] : svc.InterfaceName);
                 sb.AppendLine($"            Me._{pName} = {pName}");
             }
+            if (hasDebugConsole)
+            {
+                sb.AppendLine("            Me._logService = logService");
+                sb.AppendLine("            Me._logger = logger");
+                sb.AppendLine("            If logService IsNot Nothing Then Me._logEntries = logService.Logs");
+            }
+            AppendVbNonVisualEventHooks(sb, nonVisualEvents, nonVisualFieldMap);
             sb.AppendLine("        End Sub");
         }
         else
         {
             sb.AppendLine("        Public Sub New()");
+            AppendVbNonVisualEventHooks(sb, nonVisualEvents, nonVisualFieldMap);
             sb.AppendLine("        End Sub");
         }
         sb.AppendLine();
@@ -185,6 +277,15 @@ public sealed class VisualBasicViewModelGenerator : ICodeGenerator
                     sb.AppendLine("        End Function");
                     sb.AppendLine();
                 }
+                else if (hasDebugConsole && actionMethodName == "ClearLogs")
+                {
+                    var paramSig = paramType is not null ? $"(param As {paramType})" : "()";
+                    sb.AppendLine($"        Private Sub {actionMethodName}{paramSig}");
+                    sb.AppendLine("            If _logService IsNot Nothing Then _logService.Clear()");
+                    sb.AppendLine("            LogEntries.Clear()");
+                    sb.AppendLine("        End Sub");
+                    sb.AppendLine();
+                }
                 else
                 {
                     var paramSig = paramType is not null ? $"(param As {paramType})" : "()";
@@ -205,6 +306,19 @@ public sealed class VisualBasicViewModelGenerator : ICodeGenerator
             SourceFileType.ViewModel);
     }
 
+    private static void AppendVbNonVisualEventHooks(
+        StringBuilder sb,
+        List<(AstNode Component, EventMappingDefinition Event)> nonVisualEvents,
+        Dictionary<string, string> nonVisualFieldMap)
+    {
+        foreach (var (comp, evt) in nonVisualEvents)
+        {
+            if (!nonVisualFieldMap.TryGetValue(comp.Id, out var nvField)) continue;
+            var cmdName = NormalizeCommandName(evt.CommandProperty);
+            sb.AppendLine($"            AddHandler {nvField}.{evt.EventName.Trim()}, Sub(s, e) {cmdName}.Execute(e)");
+        }
+    }
+
     private static (string VBType, string DefaultValue) InferVBPropertyType(string targetProperty, ControlType controlType, string? customType)
     {
         if (!string.IsNullOrWhiteSpace(customType))
@@ -213,47 +327,75 @@ public sealed class VisualBasicViewModelGenerator : ICodeGenerator
             return (mapped, GetDefaultValueForVBType(mapped));
         }
 
-        return targetProperty switch
-        {
-            "Text" or "Content" or "Title" or "Watermark" => ("String", "\"\""),
-            "IsChecked" => ("Boolean?", "False"),
-            "IsEnabled" or "IsVisible" or "IsReadOnly" => ("Boolean", "True"),
-            "Value" or "Minimum" or "Maximum" => ("Double", "0.0"),
-            "SelectedIndex" => ("Integer", "0"),
-            "SelectedItem" => ("Object", "Nothing"),
-            "ItemsSource" => ("ObservableCollection(Of Object)", "New ObservableCollection(Of Object)()"),
-            _ => ("Object", "Nothing")
-        };
+        var defaultCsType = ControlBindingCatalog.GetDefaultDataType(targetProperty, controlType);
+        var mappedType = MapToVBType(defaultCsType);
+        return (mappedType, GetDefaultValueForVBType(mappedType));
     }
 
-    private static string MapToVBType(string csharpType) => csharpType.Trim() switch
+    private static string MapToVBType(string csharpType)
     {
-        "string" or "String" => "String",
-        "int" or "Int32" => "Integer",
-        "double" or "Double" => "Double",
-        "float" or "Single" => "Single",
-        "bool" or "Boolean" => "Boolean",
-        "decimal" or "Decimal" => "Decimal",
-        "object" or "Object" => "Object",
-        "object?" => "Object",
-        _ => csharpType.Trim()
-    };
+        var t = csharpType.Trim();
+        return t switch
+        {
+            "string" or "String" or "string?" or "String?" => "String",
+            "int" or "Int32" => "Integer",
+            "int?" or "Int32?" => "Integer?",
+            "long" or "Int64" => "Long",
+            "double" or "Double" => "Double",
+            "double?" or "Double?" => "Double?",
+            "float" or "Single" => "Single",
+            "float?" or "Single?" => "Single?",
+            "bool" or "Boolean" => "Boolean",
+            "bool?" or "Boolean?" => "Boolean?",
+            "decimal" or "Decimal" => "Decimal",
+            "decimal?" or "Decimal?" => "Decimal?",
+            "object" or "Object" or "object?" => "Object",
+            "TimeSpan" => "TimeSpan",
+            "TimeSpan?" => "TimeSpan?",
+            "DateTime?" or "DateTimeOffset?" => "DateTimeOffset?",
+            "DateTime" or "DateTimeOffset" => "DateTimeOffset",
+            "AFG.Core.Enums.MediaState" or "MediaState" => "MediaState",
+            "Avalonia.Media.Stretch" or "AFG.Core.Enums.Stretch" => "Avalonia.Media.Stretch",
+            "Avalonia.Media.IImage?" or "Avalonia.Media.IImage" => "Avalonia.Media.IImage",
+            "Avalonia.Media.Imaging.Bitmap?" or "Avalonia.Media.Imaging.Bitmap" => "Avalonia.Media.Imaging.Bitmap",
+            "Avalonia.Media.Imaging.WriteableBitmap?" or "Avalonia.Media.Imaging.WriteableBitmap" => "Avalonia.Media.Imaging.WriteableBitmap",
+            "ObservableCollection<string>" => "ObservableCollection(Of String)",
+            "ObservableCollection<object>" => "ObservableCollection(Of Object)",
+            "ObservableCollection<LogEntry>" => "ObservableCollection(Of LogEntry)",
+            _ => t.TrimEnd('?')
+        };
+    }
 
     private static string GetDefaultValueForVBType(string vbType) => vbType switch
     {
         "String" => "\"\"",
         "Integer" => "0",
+        "Long" => "0L",
         "Double" => "0.0",
         "Single" => "0.0F",
         "Boolean" => "False",
         "Decimal" => "0D",
+        "TimeSpan" => "TimeSpan.Zero",
+        "DateTimeOffset" => "DateTimeOffset.Now",
+        "MediaState" => "MediaState.Stopped",
+        "Avalonia.Media.Stretch" => "Avalonia.Media.Stretch.Uniform",
+        "ObservableCollection(Of String)" => "New ObservableCollection(Of String)()",
+        "ObservableCollection(Of Object)" => "New ObservableCollection(Of Object)()",
+        "ObservableCollection(Of LogEntry)" => "New ObservableCollection(Of LogEntry)()",
+        _ when vbType.EndsWith('?') => "Nothing",
         _ => "Nothing"
     };
 
-    private static string NormalizePropertyName(string prop) => char.ToUpperInvariant(prop[0]) + prop[1..];
+    private static string NormalizePropertyName(string prop)
+    {
+        var clean = CSharpSyntaxSanitizer.SanitizeIdentifier(prop.Trim());
+        return char.ToUpperInvariant(clean[0]) + clean[1..];
+    }
+
     private static string NormalizeCommandName(string cmd)
     {
-        var normalized = char.ToUpperInvariant(cmd[0]) + cmd[1..];
+        var clean = CSharpSyntaxSanitizer.SanitizeIdentifier(cmd.Trim());
+        var normalized = char.ToUpperInvariant(clean[0]) + clean[1..];
         return normalized.EndsWith("Command", StringComparison.Ordinal) ? normalized : normalized + "Command";
     }
 

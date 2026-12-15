@@ -225,4 +225,49 @@ public class LogicServiceGeneratorTests
         vbBridge.FileName.Should().Be("NativeCryptoNativeBridge.vb");
         vbBridge.Content.Should().Contain("<DllImport(LibName, EntryPoint:=\"NativeCrypto_EncryptData\", CallingConvention:=CallingConvention.Cdecl)>");
     }
+
+    [Fact]
+    public void FSharpAndCppLogicGenerators_InterfaceOnlyAndMultiFileCMake_ShouldProduceValidOutputs()
+    {
+        // Arrange
+        var service = new LogicServiceDefinition
+        {
+            ServiceName = "DspKernel",
+            Namespace = "Audio.Native",
+            Functions =
+            [
+                new LogicFunctionDefinition
+                {
+                    Name = "ScaleSample",
+                    ReturnType = "float",
+                    IsAsync = false,
+                    Parameters =
+                    [
+                        new FunctionParameter { Name = "sample", Type = "float" },
+                        new FunctionParameter { Name = "gain", Type = "double" }
+                    ],
+                    CustomImplementation = "return static_cast<float>(sample * gain);"
+                }
+            ]
+        };
+
+        // Act
+        var fsInterfaceOnly = FSharpLogicGenerator.Generate(service, interfaceOnly: true);
+        var fsBridge = CppLogicGenerator.GenerateFSharpBridge(service, "AudioNativeLib");
+        var combinedCmake = CppLogicGenerator.GenerateNativeCMake("AudioNativeLib", ["DspKernel.cpp", "FilterKernel.cpp"]);
+
+        // Assert
+        fsInterfaceOnly.FileName.Should().Be("IDspKernel.fs");
+        fsInterfaceOnly.Content.Should().Contain("type IDspKernel =");
+        fsInterfaceOnly.Content.Should().Contain("abstract member ScaleSample :");
+        fsInterfaceOnly.Content.Should().NotContain("static_cast<float>");
+        fsInterfaceOnly.Content.Should().NotContain("type DspKernel(");
+
+        fsBridge.FileName.Should().Be("DspKernelNativeBridge.fs");
+        fsBridge.Content.Should().Contain("EntryPoint = \"DspKernel_ScaleSample\"");
+        fsBridge.Content.Should().Contain("extern float32 Native_ScaleSample(float32 sample, float gain)");
+
+        combinedCmake.FileName.Should().Be("CMakeLists.txt");
+        combinedCmake.Content.Should().Contain("add_library(AudioNativeLib SHARED DspKernel.cpp FilterKernel.cpp)");
+    }
 }

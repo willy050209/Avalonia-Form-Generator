@@ -9,7 +9,7 @@ namespace AFG.Generators.Logic;
 /// </summary>
 public static class FSharpLogicGenerator
 {
-    public static GeneratedSourceFile Generate(LogicServiceDefinition service)
+    public static GeneratedSourceFile Generate(LogicServiceDefinition service, bool interfaceOnly = false)
     {
         ArgumentNullException.ThrowIfNull(service);
 
@@ -49,6 +49,16 @@ public static class FSharpLogicGenerator
                 sb.AppendLine($"    abstract member {methodName} : {paramList} -> {retType}");
             }
         }
+
+        if (interfaceOnly)
+        {
+            var ifaceFileName = $"{interfaceName}.fs";
+            return new GeneratedSourceFile(
+                ifaceFileName,
+                sb.ToString().TrimEnd() + Environment.NewLine,
+                SourceFileType.Service);
+        }
+
         sb.AppendLine();
 
         // 2. 實作類別 (Class Implementation)

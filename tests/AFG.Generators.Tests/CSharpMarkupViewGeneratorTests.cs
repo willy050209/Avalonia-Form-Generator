@@ -1318,4 +1318,79 @@ public sealed class CSharpMarkupViewGeneratorTests
         var diagnostics = RoslynCompilerService.CheckSyntaxDiagnostics(result.Content);
         diagnostics.Should().BeEmpty();
     }
+
+    [Fact]
+    public void Generate_WithScrollViewerRangeControlsAndPickers_ShouldEmitContentMinMaxAndPickerBindings()
+    {
+        // Arrange
+        var doc = new FormDocument
+        {
+            RootNamespace = "CrossPlatformApp.Views",
+            ViewClassName = "ControlsView",
+            ViewModelClassName = "ControlsViewModel",
+            RootNode = new AstNode
+            {
+                Name = "RootScroll",
+                Type = ControlType.ScrollViewer,
+                Children = [
+                    new AstNode
+                    {
+                        Id = "slider1",
+                        Name = "VolumeSlider",
+                        Type = ControlType.Slider,
+                        Minimum = 10,
+                        Maximum = 200,
+                        Value = 50
+                    },
+                    new AstNode
+                    {
+                        Id = "prog1",
+                        Name = "TaskProgress",
+                        Type = ControlType.ProgressBar,
+                        Minimum = 0,
+                        Maximum = 100,
+                        Value = 25
+                    },
+                    new AstNode
+                    {
+                        Id = "date1",
+                        Name = "BirthDate",
+                        Type = ControlType.DatePicker,
+                        Bindings = [new BindingDefinition { TargetProperty = "SelectedDate", ViewModelProperty = "PickedDate" }]
+                    },
+                    new AstNode
+                    {
+                        Id = "time1",
+                        Name = "AlarmTime",
+                        Type = ControlType.TimePicker,
+                        Bindings = [new BindingDefinition { TargetProperty = "SelectedTime", ViewModelProperty = "PickedTime" }]
+                    },
+                    new AstNode
+                    {
+                        Id = "grid1",
+                        Name = "OrdersGrid",
+                        Type = ControlType.DataGrid,
+                        Bindings = [new BindingDefinition { TargetProperty = "ItemsSource", ViewModelProperty = "Orders" }]
+                    }
+                ]
+            }
+        };
+
+        // Act
+        var result = _generator.Generate(doc);
+
+        // Assert
+        result.Content.Should().Contain("new ScrollViewer()");
+        result.Content.Should().Contain(".Content(");
+        result.Content.Should().Contain(".Minimum(10)");
+        result.Content.Should().Contain(".Maximum(200)");
+        result.Content.Should().Contain(".Minimum(0)");
+        result.Content.Should().Contain(".Maximum(100)");
+        result.Content.Should().Contain(".SelectedDate((ControlsViewModel vm) => vm.PickedDate");
+        result.Content.Should().Contain(".SelectedTime((ControlsViewModel vm) => vm.PickedTime");
+        result.Content.Should().Contain(".ItemsSource((ControlsViewModel vm) => vm.Orders");
+
+        var diagnostics = RoslynCompilerService.CheckSyntaxDiagnostics(result.Content);
+        diagnostics.Should().BeEmpty();
+    }
 }

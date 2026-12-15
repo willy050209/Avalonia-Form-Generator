@@ -36,6 +36,11 @@ public sealed class MvvmViewModelGenerator : ICodeGenerator
                         ? binding.CustomDataType.Trim()
                         : InferPropertyType(binding.TargetProperty, node.Type);
 
+                    if (propType == "AFG.Core.Enums.MediaState")
+                    {
+                        propType = "MediaState";
+                    }
+
                     var initialVal = ExtractInitialValue(node, binding.TargetProperty, propType, document.RootNamespace);
                     properties[propName] = (propType, initialVal);
                 }

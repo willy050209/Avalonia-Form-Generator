@@ -161,6 +161,14 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         // ==========================================
         // 2. 共用核心專案：src/{ProjectName}.Shared/
         // ==========================================
+        var hasDataGrid = project.Documents
+            .SelectMany(d => AstTreeOperations.Flatten(d.RootNode))
+            .Any(n => n.Type == ControlType.DataGrid);
+
+        var dataGridPkgRef = hasDataGrid
+            ? $"\n            <PackageReference Include=\"Avalonia.Controls.DataGrid\" Version=\"{PackageVersions.Avalonia}\" />"
+            : string.Empty;
+
         var sharedCsprojProjectRefsXml = sharedProjectReferences.Length > 0
             ? $"\n          <ItemGroup>\n{sharedProjectReferences.ToString().TrimEnd()}\n          </ItemGroup>"
             : string.Empty;
@@ -180,15 +188,15 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
           <ItemGroup>
             <PackageReference Include="Avalonia" Version="{PackageVersions.Avalonia}" />
             <PackageReference Include="Avalonia.Themes.Fluent" Version="{PackageVersions.Avalonia}" />
-            <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
+            <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />{dataGridPkgRef}
             <PackageReference Include="CommunityToolkit.Mvvm" Version="{PackageVersions.CommunityToolkitMvvm}" />
             <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="{PackageVersions.MicrosoftExtensionsDependencyInjection}" />
             <PackageReference Include="Microsoft.Extensions.Logging" Version="{PackageVersions.MicrosoftExtensionsLogging}" />
           </ItemGroup>
 
           <ItemGroup>
-            <AvaloniaResource Include="Assets\**" />
-            <None Update="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+            <AvaloniaResource Include="Assets/**" />
+            <None Update="Assets/**" CopyToOutputDirectory="PreserveNewest" />
           </ItemGroup>{sharedCsprojProjectRefsXml}
         </Project>
         """;
@@ -1242,7 +1250,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
           </PropertyGroup>
 
           <ItemGroup>
-            <ProjectReference Include="..\{sharedProjectName}\{sharedProjectName}.csproj" />
+            <ProjectReference Include="../{sharedProjectName}/{sharedProjectName}.csproj" />
             <PackageReference Include="Avalonia.Desktop" Version="{PackageVersions.Avalonia}" />
             <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
           </ItemGroup>
@@ -1303,7 +1311,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
               </PropertyGroup>
 
               <ItemGroup>
-                <ProjectReference Include="..\{sharedProjectName}\{sharedProjectName}.csproj" />
+                <ProjectReference Include="../{sharedProjectName}/{sharedProjectName}.csproj" />
                 <PackageReference Include="Avalonia.Android" Version="{PackageVersions.Avalonia}" />
                 <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
               </ItemGroup>
@@ -1538,6 +1546,12 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         files.Add(new GeneratedSourceFile(".gitignore", gitignoreContent, SourceFileType.ProjectFile));
 
         var initialDoc = project.Documents.FirstOrDefault(d => d.ViewClassName == project.InitialFormName) ?? project.Documents[0];
+        var hasDataGrid = project.Documents
+            .SelectMany(d => AstTreeOperations.Flatten(d.RootNode))
+            .Any(n => n.Type == ControlType.DataGrid);
+        var dataGridPkgRef = hasDataGrid
+            ? $"\n            <PackageReference Include=\"Avalonia.Controls.DataGrid\" Version=\"{PackageVersions.Avalonia}\" />"
+            : string.Empty;
 
         // 2. .Shared 專案 (.fsproj)
         var fsprojCompileItems = new StringBuilder();
@@ -1545,6 +1559,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         fsprojCompileItems.AppendLine("    <Compile Include=\"Helpers/BitmapHelper.fs\" />");
         fsprojCompileItems.AppendLine("    <Compile Include=\"Controls/MediaPlayerControl.fs\" />");
         fsprojCompileItems.AppendLine("    <Compile Include=\"Services/INavigationService.fs\" />");
+        fsprojCompileItems.AppendLine("    <Compile Include=\"Services/PlatformServices.fs\" />");
         if (fsharpLogicCompileItems.Length > 0)
         {
             fsprojCompileItems.Append(fsharpLogicCompileItems);
@@ -1575,15 +1590,15 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
           <ItemGroup>
             <PackageReference Include="Avalonia" Version="{PackageVersions.Avalonia}" />
             <PackageReference Include="Avalonia.Themes.Fluent" Version="{PackageVersions.Avalonia}" />
-            <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
+            <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />{dataGridPkgRef}
             <PackageReference Include="CommunityToolkit.Mvvm" Version="{PackageVersions.CommunityToolkitMvvm}" />
             <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="{PackageVersions.MicrosoftExtensionsDependencyInjection}" />
             <PackageReference Include="Microsoft.Extensions.Logging" Version="{PackageVersions.MicrosoftExtensionsLogging}" />
           </ItemGroup>
 
           <ItemGroup>
-            <AvaloniaResource Include="Assets\**" />
-            <None Update="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+            <AvaloniaResource Include="Assets/**" />
+            <None Update="Assets/**" CopyToOutputDirectory="PreserveNewest" />
           </ItemGroup>{sharedFsprojProjRefsXml}
 
           <ItemGroup>
@@ -1721,7 +1736,11 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             static let s_durationProperty = AvaloniaProperty.Register<MediaPlayerControl, TimeSpan>("Duration", TimeSpan.FromSeconds(10.0))
             static let s_stateProperty = AvaloniaProperty.Register<MediaPlayerControl, MediaState>("State", MediaState.Stopped)
             static let s_currentFrameProperty = AvaloniaProperty.Register<MediaPlayerControl, IImage>("CurrentFrame")
+            static let s_speedRatioProperty = AvaloniaProperty.Register<MediaPlayerControl, float>("SpeedRatio", 1.0)
 
+            let _mediaOpened = Event<EventHandler, EventArgs>()
+            let _mediaEnded = Event<EventHandler, EventArgs>()
+            let _frameCaptured = Event<EventHandler<Bitmap>, Bitmap>()
             let _playbackTimer = new DispatcherTimer(Interval = TimeSpan.FromMilliseconds(50.0))
             let _frameImage = new Image(HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch)
             let _titleTextBlock = new TextBlock(Text = "▶ Media Player", Foreground = (Color.Parse("#F4F4F5") |> SolidColorBrush), FontSize = 13.0, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center)
@@ -1793,6 +1812,14 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             static member DurationProperty = s_durationProperty
             static member StateProperty = s_stateProperty
             static member CurrentFrameProperty = s_currentFrameProperty
+            static member SpeedRatioProperty = s_speedRatioProperty
+
+            [<CLIEvent>]
+            member _.MediaOpened = _mediaOpened.Publish
+            [<CLIEvent>]
+            member _.MediaEnded = _mediaEnded.Publish
+            [<CLIEvent>]
+            member _.FrameCaptured = _frameCaptured.Publish
 
             member this.Source
                 with get() = this.GetValue(s_sourceProperty)
@@ -1831,6 +1858,10 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                     this.SetValue(s_currentFrameProperty, v) |> ignore
                     _frameImage.Source <- v
 
+            member this.SpeedRatio
+                with get() = this.GetValue(s_speedRatioProperty)
+                and set(v: float) = this.SetValue(s_speedRatioProperty, Math.Clamp(v, 0.25, 4.0)) |> ignore
+
             member private this.FormatTime(ts: TimeSpan) =
                 sprintf "%02d:%02d" (int ts.TotalMinutes) ts.Seconds
 
@@ -1861,6 +1892,18 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                 this.Position <- TimeSpan.Zero
                 this.UpdatePlaybackUi()
 
+            member this.Seek(position: TimeSpan) =
+                let clamped =
+                    if position < TimeSpan.Zero then TimeSpan.Zero
+                    elif this.Duration > TimeSpan.Zero && position > this.Duration then this.Duration
+                    else position
+                this.Position <- clamped
+                this.UpdatePlaybackUi()
+
+            member this.Seek(seconds: float) = this.Seek(TimeSpan.FromSeconds(seconds))
+            member this.SetVolume(volume: float) = this.Volume <- volume
+            member this.SetSpeedRatio(speed: float) = this.SpeedRatio <- speed
+
             member this.Load(source: string) =
                 if String.IsNullOrWhiteSpace(source) then
                     this.Stop()
@@ -1872,7 +1915,31 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                         this.CurrentFrame <- bmp
                     let name = Path.GetFileName(source)
                     _titleTextBlock.Text <- if String.IsNullOrWhiteSpace(name) then source else name
+                    _mediaOpened.Trigger(this, EventArgs.Empty)
                     if this.AutoPlay then this.Play()
+
+            member this.LoadAsync(source: string) : System.Threading.Tasks.Task =
+                this.Load(source)
+                System.Threading.Tasks.Task.CompletedTask
+
+            member this.CaptureFrame() : Bitmap =
+                let mutable captured : Bitmap = null
+                match this.CurrentFrame with
+                | :? Bitmap as bmp ->
+                    use ms = new MemoryStream()
+                    bmp.Save(ms)
+                    ms.Position <- 0L
+                    captured <- new Bitmap(ms)
+                | _ when this.Bounds.Width > 0.0 && this.Bounds.Height > 0.0 ->
+                    let rtb = new RenderTargetBitmap(PixelSize(max 1 (int this.Bounds.Width), max 1 (int this.Bounds.Height)))
+                    rtb.Render(this)
+                    captured <- rtb
+                | _ -> ()
+                _frameCaptured.Trigger(this, captured)
+                captured
+
+            member this.CaptureFrameAsync() : System.Threading.Tasks.Task<Bitmap> =
+                System.Threading.Tasks.Task.FromResult(this.CaptureFrame())
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Controls", "MediaPlayerControl.fs"), mediaPlayerFs, SourceFileType.ProjectFile));
 
@@ -1891,27 +1958,252 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Services", "INavigationService.fs"), inavFs, SourceFileType.ProjectFile));
 
+        // Services/PlatformServices.fs (日誌、對話方塊與硬體通訊服務)
+        var platformServicesFs = $$"""
+        // <auto-generated />
+        #nowarn "3261" "3262" "3263" "1183" "0020"
+        namespace {{project.RootNamespace}}.Services
+
+        open System
+        open System.Collections.ObjectModel
+        open System.IO
+        open System.Text
+        open System.Threading.Tasks
+        open Avalonia.Controls
+        open Avalonia.Threading
+        open Microsoft.Extensions.DependencyInjection
+        open Microsoft.Extensions.Logging
+
+        module internal ServiceHost =
+            let mutable Services : IServiceProvider = null
+            let mutable GetMainWindow : unit -> Window = fun () -> null
+
+        type LogEntry(timestamp: DateTime, level: LogLevel, category: string, message: string, ?ex: Exception) =
+            member _.Timestamp = timestamp
+            member _.Level = level
+            member _.Category = category
+            member _.Message = message
+            member _.Exception = defaultArg ex null
+            override _.ToString() =
+                sprintf "[%s] [%O] [%s] %s" (timestamp.ToString("HH:mm:ss")) level category message
+
+        type InMemoryLogService() =
+            let _logs = ObservableCollection<LogEntry>()
+            member _.Logs = _logs
+            member _.AddLog(level: LogLevel, category: string, message: string, ?ex: Exception) =
+                let entry = LogEntry(DateTime.Now, level, category, message, ?ex = ex)
+                if Dispatcher.UIThread.CheckAccess() then
+                    if _logs.Count > 1000 then _logs.RemoveAt(0)
+                    _logs.Add(entry)
+                else
+                    Dispatcher.UIThread.Post(fun () ->
+                        if _logs.Count > 1000 then _logs.RemoveAt(0)
+                        _logs.Add(entry))
+            member _.Clear() =
+                if Dispatcher.UIThread.CheckAccess() then _logs.Clear()
+                else Dispatcher.UIThread.Post(fun () -> _logs.Clear())
+            member this.RedirectStandardOutput() =
+                let outWriter = new ConsoleRedirectWriter(this, "Console.Out", LogLevel.Information, Console.Out)
+                let errWriter = new ConsoleRedirectWriter(this, "Console.Error", LogLevel.Error, Console.Error)
+                Console.SetOut(outWriter)
+                Console.SetError(errWriter)
+
+        and ConsoleRedirectWriter(logService: InMemoryLogService, category: string, level: LogLevel, original: TextWriter) =
+            inherit TextWriter()
+            override _.Encoding = Encoding.UTF8
+            override _.WriteLine(value: string) =
+                if not (isNull original) then original.WriteLine(value)
+                if not (String.IsNullOrWhiteSpace(value)) then
+                    logService.AddLog(level, category, value)
+
+        type InMemoryLogger(category: string, logService: InMemoryLogService) =
+            interface ILogger with
+                member _.BeginScope<'TState when 'TState : not null>(_state: 'TState) : IDisposable = null
+                member _.IsEnabled(_logLevel: LogLevel) = true
+                member _.Log<'TState>(logLevel: LogLevel, _eventId: EventId, state: 'TState, ex: Exception, formatter: Func<'TState, Exception, string>) =
+                    if not (isNull (box formatter)) then
+                        let msg = formatter.Invoke(state, ex)
+                        if not (String.IsNullOrWhiteSpace(msg)) then
+                            logService.AddLog(logLevel, category, msg, ex)
+
+        type InMemoryLoggerProvider(logService: InMemoryLogService) =
+            interface ILoggerProvider with
+                member _.CreateLogger(categoryName: string) = InMemoryLogger(categoryName, logService) :> ILogger
+                member _.Dispose() = ()
+
+        type IDialogService =
+            abstract member ShowOpenFileDialog : ?title: string * ?filter: string -> string
+            abstract member ShowOpenFileDialogAsync : ?title: string * ?filter: string -> Task<string>
+            abstract member ShowSaveFileDialog : ?title: string * ?defaultFileName: string * ?defaultExtension: string * ?filter: string -> string
+            abstract member ShowSaveFileDialogAsync : ?title: string * ?defaultFileName: string * ?defaultExtension: string * ?filter: string -> Task<string>
+            abstract member ShowMessageBox : message: string * ?title: string -> bool
+            abstract member ShowMessageBoxAsync : message: string * ?title: string -> Task<bool>
+
+        type DialogService() =
+            interface IDialogService with
+                member _.ShowOpenFileDialog(?title: string, ?filter: string) = null
+                member _.ShowOpenFileDialogAsync(?title: string, ?filter: string) = Task.FromResult<string>(null)
+                member _.ShowSaveFileDialog(?title: string, ?defaultFileName: string, ?defaultExtension: string, ?filter: string) = null
+                member _.ShowSaveFileDialogAsync(?title: string, ?defaultFileName: string, ?defaultExtension: string, ?filter: string) = Task.FromResult<string>(null)
+                member _.ShowMessageBox(message: string, ?title: string) = true
+                member _.ShowMessageBoxAsync(message: string, ?title: string) = Task.FromResult(true)
+
+        type OpenFileDialog() =
+            let _fileOk = Event<EventHandler<string>, string>()
+            member val Title = "開啟檔案" with get, set
+            member val Filter : string = null with get, set
+            member val AllowMultiple = false with get, set
+            [<CLIEvent>]
+            member _.FileOk = _fileOk.Publish
+            member this.Show() : string =
+                let svc = if not (isNull ServiceHost.Services) then ServiceHost.Services.GetService<IDialogService>() else DialogService() :> IDialogService
+                let res = if not (isNull (box svc)) then svc.ShowOpenFileDialog(this.Title, this.Filter) else null
+                if not (String.IsNullOrEmpty(res)) then _fileOk.Trigger(this, res)
+                res
+            member this.ShowAsync() = Task.FromResult(this.Show())
+
+        type SaveFileDialog() =
+            let _fileOk = Event<EventHandler<string>, string>()
+            member val Title = "儲存檔案" with get, set
+            member val DefaultExtension : string = null with get, set
+            member val Filter : string = null with get, set
+            [<CLIEvent>]
+            member _.FileOk = _fileOk.Publish
+            member this.Show(?defaultFileName: string) : string =
+                let svc = if not (isNull ServiceHost.Services) then ServiceHost.Services.GetService<IDialogService>() else DialogService() :> IDialogService
+                let res = if not (isNull (box svc)) then svc.ShowSaveFileDialog(this.Title, defaultArg defaultFileName "Untitled", this.DefaultExtension, this.Filter) else null
+                if not (String.IsNullOrEmpty(res)) then _fileOk.Trigger(this, res)
+                res
+            member this.ShowAsync(?defaultFileName: string) = Task.FromResult(this.Show(?defaultFileName = defaultFileName))
+
+        type MessageBox() =
+            let _confirmed = Event<EventHandler<Nullable<bool>>, Nullable<bool>>()
+            member val Title = "提示" with get, set
+            member val Message = "" with get, set
+            [<CLIEvent>]
+            member _.Confirmed = _confirmed.Publish
+            member this.Show() : Nullable<bool> =
+                let svc = if not (isNull ServiceHost.Services) then ServiceHost.Services.GetService<IDialogService>() else DialogService() :> IDialogService
+                let res = Nullable(if not (isNull (box svc)) then svc.ShowMessageBox(this.Message, this.Title) else true)
+                _confirmed.Trigger(this, res)
+                res
+            member this.ShowAsync(?message: string, ?title: string) =
+                this.Message <- defaultArg message this.Message
+                this.Title <- defaultArg title this.Title
+                Task.FromResult(this.Show())
+
+        type IBluetoothClient =
+            [<CLIEvent>]
+            abstract member DeviceDiscovered : IEvent<EventHandler<string>, string>
+            [<CLIEvent>]
+            abstract member Connected : IEvent<EventHandler, EventArgs>
+            [<CLIEvent>]
+            abstract member Disconnected : IEvent<EventHandler, EventArgs>
+            [<CLIEvent>]
+            abstract member DataReceived : IEvent<EventHandler<byte[]>, byte[]>
+            abstract member Connect : string -> unit
+            abstract member Disconnect : unit -> unit
+            abstract member Send : byte[] -> unit
+
+        type BluetoothClient() =
+            let _deviceDiscovered = Event<EventHandler<string>, string>()
+            let _connected = Event<EventHandler, EventArgs>()
+            let _disconnected = Event<EventHandler, EventArgs>()
+            let _dataReceived = Event<EventHandler<byte[]>, byte[]>()
+            [<CLIEvent>]
+            member _.DeviceDiscovered = _deviceDiscovered.Publish
+            [<CLIEvent>]
+            member _.Connected = _connected.Publish
+            [<CLIEvent>]
+            member _.Disconnected = _disconnected.Publish
+            [<CLIEvent>]
+            member _.DataReceived = _dataReceived.Publish
+            member this.Connect(_deviceAddress: string) = _connected.Trigger(this, EventArgs.Empty)
+            member this.Disconnect() = _disconnected.Trigger(this, EventArgs.Empty)
+            member _.Send(_data: byte[]) = ()
+            interface IBluetoothClient with
+                [<CLIEvent>]
+                member _.DeviceDiscovered = _deviceDiscovered.Publish
+                [<CLIEvent>]
+                member _.Connected = _connected.Publish
+                [<CLIEvent>]
+                member _.Disconnected = _disconnected.Publish
+                [<CLIEvent>]
+                member _.DataReceived = _dataReceived.Publish
+                member this.Connect(addr) = this.Connect(addr)
+                member this.Disconnect() = this.Disconnect()
+                member this.Send(data) = this.Send(data)
+
+        type ISerialPortService =
+            [<CLIEvent>]
+            abstract member DataReceived : IEvent<EventHandler<string>, string>
+            [<CLIEvent>]
+            abstract member ErrorReceived : IEvent<EventHandler<string>, string>
+            [<CLIEvent>]
+            abstract member PinChanged : IEvent<EventHandler, EventArgs>
+            abstract member Open : string * int -> unit
+            abstract member Close : unit -> unit
+            abstract member Write : string -> unit
+
+        type SerialPortService() =
+            let _dataReceived = Event<EventHandler<string>, string>()
+            let _errorReceived = Event<EventHandler<string>, string>()
+            let _pinChanged = Event<EventHandler, EventArgs>()
+            [<CLIEvent>]
+            member _.DataReceived = _dataReceived.Publish
+            [<CLIEvent>]
+            member _.ErrorReceived = _errorReceived.Publish
+            [<CLIEvent>]
+            member _.PinChanged = _pinChanged.Publish
+            member _.Open(_portName: string, ?_baudRate: int) = ()
+            member _.Close() = ()
+            member _.Write(_text: string) = ()
+            interface ISerialPortService with
+                [<CLIEvent>]
+                member _.DataReceived = _dataReceived.Publish
+                [<CLIEvent>]
+                member _.ErrorReceived = _errorReceived.Publish
+                [<CLIEvent>]
+                member _.PinChanged = _pinChanged.Publish
+                member this.Open(portName, baudRate) = this.Open(portName, baudRate)
+                member this.Close() = this.Close()
+                member this.Write(text) = this.Write(text)
+        """;
+        files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Services", "PlatformServices.fs"), platformServicesFs, SourceFileType.ProjectFile));
+
+        // 彙整硬體服務 (F#)
+        var fsHardwareNodes = project.Documents
+            .SelectMany(d => AstTreeOperations.Flatten(d.RootNode))
+            .Where(n => n.Type is ControlType.BluetoothClient or ControlType.SerialPortService)
+            .ToList();
+        var fsExtraServices = new StringBuilder();
+        if (fsHardwareNodes.Any(n => n.Type == ControlType.BluetoothClient))
+            fsExtraServices.AppendLine("        services.AddSingleton<IBluetoothClient, BluetoothClient>() |> ignore");
+        if (fsHardwareNodes.Any(n => n.Type == ControlType.SerialPortService))
+            fsExtraServices.AppendLine("        services.AddSingleton<ISerialPortService, SerialPortService>() |> ignore");
+
         // ViewModels and Views
         var fsharpRegistrations = new StringBuilder();
         foreach (var doc in project.Documents)
         {
-            var viewRes = _fsharpViewGenerator.Generate(doc);
+            var effectiveDoc = doc with { RootNamespace = project.RootNamespace };
+            var viewRes = _fsharpViewGenerator.Generate(effectiveDoc);
             files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Views", viewRes.FileName), viewRes.Content, SourceFileType.View));
 
-            if (doc.ArchitectureMode != ArchitectureMode.CodeBehind)
+            if (effectiveDoc.ArchitectureMode != ArchitectureMode.CodeBehind)
             {
-                var vmRes = _fsharpViewModelGenerator.Generate(doc);
+                var vmRes = _fsharpViewModelGenerator.Generate(effectiveDoc);
                 files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "ViewModels", vmRes.FileName), vmRes.Content, SourceFileType.ViewModel));
 
-                fsharpRegistrations.AppendLine($"        services.AddTransient<{doc.ViewModelClassName}>() |> ignore");
-                fsharpRegistrations.AppendLine($"        services.AddTransient<{doc.ViewClassName}>(fun sp ->");
-                fsharpRegistrations.AppendLine($"            let view = {doc.ViewClassName}()");
-                fsharpRegistrations.AppendLine($"            view.DataContext <- sp.GetRequiredService<{doc.ViewModelClassName}>()");
+                fsharpRegistrations.AppendLine($"        services.AddTransient<{effectiveDoc.ViewModelClassName}>() |> ignore");
+                fsharpRegistrations.AppendLine($"        services.AddTransient<{effectiveDoc.ViewClassName}>(fun sp ->");
+                fsharpRegistrations.AppendLine($"            let view = {effectiveDoc.ViewClassName}()");
+                fsharpRegistrations.AppendLine($"            view.DataContext <- sp.GetRequiredService<{effectiveDoc.ViewModelClassName}>()");
                 fsharpRegistrations.AppendLine("            view) |> ignore");
             }
             else
             {
-                fsharpRegistrations.AppendLine($"        services.AddTransient<{doc.ViewClassName}>() |> ignore");
+                fsharpRegistrations.AppendLine($"        services.AddTransient<{effectiveDoc.ViewClassName}>() |> ignore");
             }
         }
 
@@ -1927,6 +2219,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         open Avalonia.Controls.ApplicationLifetimes
         open Avalonia.Themes.Fluent
         open Microsoft.Extensions.DependencyInjection
+        open Microsoft.Extensions.Logging
         open {project.RootNamespace}.Services
 
         type App() =
@@ -1952,6 +2245,8 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                 let services = ServiceCollection()
                 App.ConfigureServices(services)
                 _services <- services.BuildServiceProvider()
+                ServiceHost.Services <- _services
+                ServiceHost.GetMainWindow <- (fun () -> _mainWindow)
 
                 match this.ApplicationLifetime with
                 | :? IClassicDesktopStyleApplicationLifetime as desktop ->
@@ -1971,7 +2266,15 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                 base.OnFrameworkInitializationCompleted()
 
             static member private ConfigureServices(services: IServiceCollection) =
+                let logService = InMemoryLogService()
+                logService.RedirectStandardOutput()
+                services.AddSingleton(logService) |> ignore
+                services.AddLogging(fun builder ->
+                    builder.SetMinimumLevel(LogLevel.Debug) |> ignore
+                    builder.AddProvider(new InMemoryLoggerProvider(logService)) |> ignore) |> ignore
                 services.AddSingleton<INavigationService, NavigationService>() |> ignore
+                services.AddSingleton<IDialogService, DialogService>() |> ignore
+        {fsExtraServices.ToString().TrimEnd()}
         {fsharpLogicRegistrations.ToString().TrimEnd()}
         {fsharpRegistrations.ToString().TrimEnd()}
 
@@ -1998,7 +2301,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
           </PropertyGroup>
 
           <ItemGroup>
-            <ProjectReference Include="..\..\src\{sharedProjectName}\{sharedProjectName}.fsproj" />
+            <ProjectReference Include="../../src/{sharedProjectName}/{sharedProjectName}.fsproj" />
           </ItemGroup>
 
           <ItemGroup>
@@ -2061,7 +2364,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
               </PropertyGroup>
 
               <ItemGroup>
-                <ProjectReference Include="..\{sharedProjectName}\{sharedProjectName}.fsproj" />
+                <ProjectReference Include="../{sharedProjectName}/{sharedProjectName}.fsproj" />
                 <PackageReference Include="Avalonia.Android" Version="{PackageVersions.Avalonia}" />
                 <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
               </ItemGroup>
@@ -2192,6 +2495,12 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         files.Add(new GeneratedSourceFile(".gitignore", gitignoreContent, SourceFileType.ProjectFile));
 
         var initialDoc = project.Documents.FirstOrDefault(d => d.ViewClassName == project.InitialFormName) ?? project.Documents[0];
+        var hasDataGrid = project.Documents
+            .SelectMany(d => AstTreeOperations.Flatten(d.RootNode))
+            .Any(n => n.Type == ControlType.DataGrid);
+        var dataGridPkgRef = hasDataGrid
+            ? $"\n            <PackageReference Include=\"Avalonia.Controls.DataGrid\" Version=\"{PackageVersions.Avalonia}\" />"
+            : string.Empty;
 
         // 2. .Shared 專案 (.vbproj)
         var sharedVbprojProjRefsXml = vbprojProjectReferences.Length > 0
@@ -2210,15 +2519,15 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
           <ItemGroup>
             <PackageReference Include="Avalonia" Version="{PackageVersions.Avalonia}" />
             <PackageReference Include="Avalonia.Themes.Fluent" Version="{PackageVersions.Avalonia}" />
-            <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
+            <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />{dataGridPkgRef}
             <PackageReference Include="CommunityToolkit.Mvvm" Version="{PackageVersions.CommunityToolkitMvvm}" />
             <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="{PackageVersions.MicrosoftExtensionsDependencyInjection}" />
             <PackageReference Include="Microsoft.Extensions.Logging" Version="{PackageVersions.MicrosoftExtensionsLogging}" />
           </ItemGroup>
 
           <ItemGroup>
-            <AvaloniaResource Include="Assets\**" />
-            <None Update="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+            <AvaloniaResource Include="Assets/**" />
+            <None Update="Assets/**" CopyToOutputDirectory="PreserveNewest" />
           </ItemGroup>{sharedVbprojProjRefsXml}
         </Project>
         """;
@@ -2388,6 +2697,13 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                 Public Shared ReadOnly CurrentFrameProperty As StyledProperty(Of IImage) =
                     AvaloniaProperty.Register(Of MediaPlayerControl, IImage)("CurrentFrame")
 
+                Public Shared ReadOnly SpeedRatioProperty As StyledProperty(Of Double) =
+                    AvaloniaProperty.Register(Of MediaPlayerControl, Double)("SpeedRatio", 1.0)
+
+                Public Event MediaOpened As EventHandler
+                Public Event MediaEnded As EventHandler
+                Public Event FrameCaptured As EventHandler(Of Bitmap)
+
                 Private ReadOnly _playbackTimer As DispatcherTimer
                 Private ReadOnly _frameImage As Image
                 Private ReadOnly _titleTextBlock As TextBlock
@@ -2540,6 +2856,15 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                     End Set
                 End Property
 
+                Public Property SpeedRatio As Double
+                    Get
+                        Return GetValue(SpeedRatioProperty)
+                    End Get
+                    Set(value As Double)
+                        SetValue(SpeedRatioProperty, Math.Clamp(value, 0.25, 4.0))
+                    End Set
+                End Property
+
                 Private Function FormatTime(ts As TimeSpan) As String
                     Return $"{CInt(ts.TotalMinutes):D2}:{ts.Seconds:D2}"
                 End Function
@@ -2594,6 +2919,24 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                     UpdatePlaybackUi()
                 End Sub
 
+                Public Sub Seek(pos As TimeSpan)
+                    Dim clamped = If(pos < TimeSpan.Zero, TimeSpan.Zero, If(Duration > TimeSpan.Zero AndAlso pos > Duration, Duration, pos))
+                    Position = clamped
+                    UpdatePlaybackUi()
+                End Sub
+
+                Public Sub Seek(seconds As Double)
+                    Seek(TimeSpan.FromSeconds(seconds))
+                End Sub
+
+                Public Sub SetVolume(vol As Double)
+                    Volume = vol
+                End Sub
+
+                Public Sub SetSpeedRatio(speed As Double)
+                    SpeedRatio = speed
+                End Sub
+
                 Public Sub Load(sourcePath As String)
                     If String.IsNullOrWhiteSpace(sourcePath) Then
                         [Stop]()
@@ -2604,13 +2947,335 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                         If bmp IsNot Nothing Then CurrentFrame = bmp
                         Dim name = Path.GetFileName(sourcePath)
                         _titleTextBlock.Text = If(String.IsNullOrWhiteSpace(name), sourcePath, name)
+                        RaiseEvent MediaOpened(Me, EventArgs.Empty)
                         If AutoPlay Then Play()
                     End If
                 End Sub
+
+                Public Function LoadAsync(sourcePath As String) As System.Threading.Tasks.Task
+                    Load(sourcePath)
+                    Return System.Threading.Tasks.Task.CompletedTask
+                End Function
+
+                Public Function CaptureFrame() As Bitmap
+                    Dim captured As Bitmap = Nothing
+                    Dim bmp = TryCast(CurrentFrame, Bitmap)
+                    If bmp IsNot Nothing Then
+                        Using ms As New MemoryStream()
+                            bmp.Save(ms)
+                            ms.Position = 0
+                            captured = New Bitmap(ms)
+                        End Using
+                    ElseIf Bounds.Width > 0 AndAlso Bounds.Height > 0 Then
+                        Dim rtb As New RenderTargetBitmap(New PixelSize(CInt(Math.Max(1.0, Bounds.Width)), CInt(Math.Max(1.0, Bounds.Height))))
+                        rtb.Render(Me)
+                        captured = rtb
+                    End If
+                    RaiseEvent FrameCaptured(Me, captured)
+                    Return captured
+                End Function
+
+                Public Function CaptureFrameAsync() As System.Threading.Tasks.Task(Of Bitmap)
+                    Return System.Threading.Tasks.Task.FromResult(CaptureFrame())
+                End Function
             End Class
         End Namespace
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Controls", "MediaPlayerControl.vb"), mediaPlayerVb, SourceFileType.ProjectFile));
+
+        // Services/PlatformServices.vb (日誌、對話方塊與硬體通訊服務)
+        var platformServicesVb = $$"""
+        ' <auto-generated />
+        Option Explicit On
+        Option Strict On
+
+        Imports System
+        Imports System.Collections.ObjectModel
+        Imports System.IO
+        Imports System.Text
+        Imports System.Threading.Tasks
+        Imports Avalonia.Threading
+        Imports Microsoft.Extensions.DependencyInjection
+        Imports Microsoft.Extensions.Logging
+
+        Namespace {{project.RootNamespace}}.Services
+            Public Class LogEntry
+                Public ReadOnly Property Timestamp As DateTime
+                Public ReadOnly Property Level As LogLevel
+                Public ReadOnly Property Category As String
+                Public ReadOnly Property Message As String
+                Public ReadOnly Property Exception As Exception
+
+                Public Sub New(ts As DateTime, lvl As LogLevel, cat As String, msg As String, Optional ex As Exception = Nothing)
+                    Timestamp = ts
+                    Level = lvl
+                    Category = cat
+                    Message = msg
+                    Exception = ex
+                End Sub
+
+                Public Overrides Function ToString() As String
+                    Return $"[{Timestamp:HH:mm:ss}] [{Level}] [{Category}] {Message}"
+                End Function
+            End Class
+
+            Public NotInheritable Class ConsoleRedirectWriter
+                Inherits TextWriter
+
+                Private ReadOnly _logService As InMemoryLogService
+                Private ReadOnly _category As String
+                Private ReadOnly _level As LogLevel
+                Private ReadOnly _original As TextWriter
+
+                Public Sub New(logService As InMemoryLogService, category As String, level As LogLevel, original As TextWriter)
+                    _logService = logService
+                    _category = category
+                    _level = level
+                    _original = original
+                End Sub
+
+                Public Overrides ReadOnly Property Encoding As Encoding
+                    Get
+                        Return Encoding.UTF8
+                    End Get
+                End Property
+
+                Public Overrides Sub WriteLine(value As String)
+                    If _original IsNot Nothing Then _original.WriteLine(value)
+                    If Not String.IsNullOrWhiteSpace(value) Then
+                        _logService.AddLog(_level, _category, value)
+                    End If
+                End Sub
+            End Class
+
+            Public NotInheritable Class InMemoryLogService
+                Public ReadOnly Property Logs As New ObservableCollection(Of LogEntry)()
+
+                Public Sub AddLog(level As LogLevel, category As String, message As String, Optional ex As Exception = Nothing)
+                    Dim entry As New LogEntry(DateTime.Now, level, category, message, ex)
+                    If Dispatcher.UIThread.CheckAccess() Then
+                        If Logs.Count > 1000 Then Logs.RemoveAt(0)
+                        Logs.Add(entry)
+                    Else
+                        Dispatcher.UIThread.Post(Sub()
+                                                     If Logs.Count > 1000 Then Logs.RemoveAt(0)
+                                                     Logs.Add(entry)
+                                                 End Sub)
+                    End If
+                End Sub
+
+                Public Sub Clear()
+                    If Dispatcher.UIThread.CheckAccess() Then
+                        Logs.Clear()
+                    Else
+                        Dispatcher.UIThread.Post(Sub() Logs.Clear())
+                    End If
+                End Sub
+
+                Public Sub RedirectStandardOutput()
+                    Dim outWriter As New ConsoleRedirectWriter(Me, "Console.Out", LogLevel.Information, Console.Out)
+                    Dim errWriter As New ConsoleRedirectWriter(Me, "Console.Error", LogLevel.Error, Console.Error)
+                    Console.SetOut(outWriter)
+                    Console.SetError(errWriter)
+                End Sub
+            End Class
+
+            Public NotInheritable Class InMemoryLogger
+                Implements ILogger
+
+                Private ReadOnly _category As String
+                Private ReadOnly _logService As InMemoryLogService
+
+                Public Sub New(category As String, logService As InMemoryLogService)
+                    _category = category
+                    _logService = logService
+                End Sub
+
+                Public Function BeginScope(Of TState)(state As TState) As IDisposable Implements ILogger.BeginScope
+                    Return Nothing
+                End Function
+
+                Public Function IsEnabled(logLevel As LogLevel) As Boolean Implements ILogger.IsEnabled
+                    Return True
+                End Function
+
+                Public Sub Log(Of TState)(logLevel As LogLevel, eventId As EventId, state As TState, ex As Exception, formatter As Func(Of TState, Exception, String)) Implements ILogger.Log
+                    If formatter IsNot Nothing Then
+                        Dim msg = formatter(state, ex)
+                        If Not String.IsNullOrWhiteSpace(msg) Then
+                            _logService.AddLog(logLevel, _category, msg, ex)
+                        End If
+                    End If
+                End Sub
+            End Class
+
+            Public NotInheritable Class InMemoryLoggerProvider
+                Implements ILoggerProvider
+
+                Private ReadOnly _logService As InMemoryLogService
+
+                Public Sub New(logService As InMemoryLogService)
+                    _logService = logService
+                End Sub
+
+                Public Function CreateLogger(categoryName As String) As ILogger Implements ILoggerProvider.CreateLogger
+                    Return New InMemoryLogger(categoryName, _logService)
+                End Function
+
+                Public Sub Dispose() Implements IDisposable.Dispose
+                End Sub
+            End Class
+
+            Public Interface IDialogService
+                Function ShowOpenFileDialog(Optional title As String = "開啟檔案", Optional filter As String = Nothing) As String
+                Function ShowOpenFileDialogAsync(Optional title As String = "開啟檔案", Optional filter As String = Nothing) As Task(Of String)
+                Function ShowSaveFileDialog(Optional title As String = "儲存檔案", Optional defaultFileName As String = "Untitled", Optional defaultExtension As String = Nothing, Optional filter As String = Nothing) As String
+                Function ShowSaveFileDialogAsync(Optional title As String = "儲存檔案", Optional defaultFileName As String = "Untitled", Optional defaultExtension As String = Nothing, Optional filter As String = Nothing) As Task(Of String)
+                Function ShowMessageBox(message As String, Optional title As String = "提示") As Boolean
+                Function ShowMessageBoxAsync(message As String, Optional title As String = "提示") As Task(Of Boolean)
+            End Interface
+
+            Public Class DialogService
+                Implements IDialogService
+
+                Public Function ShowOpenFileDialog(Optional title As String = "開啟檔案", Optional filter As String = Nothing) As String Implements IDialogService.ShowOpenFileDialog
+                    Return Nothing
+                End Function
+
+                Public Function ShowOpenFileDialogAsync(Optional title As String = "開啟檔案", Optional filter As String = Nothing) As Task(Of String) Implements IDialogService.ShowOpenFileDialogAsync
+                    Return Task.FromResult(Of String)(Nothing)
+                End Function
+
+                Public Function ShowSaveFileDialog(Optional title As String = "儲存檔案", Optional defaultFileName As String = "Untitled", Optional defaultExtension As String = Nothing, Optional filter As String = Nothing) As String Implements IDialogService.ShowSaveFileDialog
+                    Return Nothing
+                End Function
+
+                Public Function ShowSaveFileDialogAsync(Optional title As String = "儲存檔案", Optional defaultFileName As String = "Untitled", Optional defaultExtension As String = Nothing, Optional filter As String = Nothing) As Task(Of String) Implements IDialogService.ShowSaveFileDialogAsync
+                    Return Task.FromResult(Of String)(Nothing)
+                End Function
+
+                Public Function ShowMessageBox(message As String, Optional title As String = "提示") As Boolean Implements IDialogService.ShowMessageBox
+                    Return True
+                End Function
+
+                Public Function ShowMessageBoxAsync(message As String, Optional title As String = "提示") As Task(Of Boolean) Implements IDialogService.ShowMessageBoxAsync
+                    Return Task.FromResult(True)
+                End Function
+            End Class
+
+            Public Class OpenFileDialog
+                Public Property Title As String = "開啟檔案"
+                Public Property Filter As String
+                Public Property AllowMultiple As Boolean
+                Public Event FileOk As EventHandler(Of String)
+
+                Public Function Show() As String
+                    Dim svc = If(App.Services IsNot Nothing, App.Services.GetService(Of IDialogService)(), New DialogService())
+                    Dim res = If(svc IsNot Nothing, svc.ShowOpenFileDialog(Title, Filter), Nothing)
+                    If Not String.IsNullOrEmpty(res) Then RaiseEvent FileOk(Me, res)
+                    Return res
+                End Function
+
+                Public Function ShowAsync() As Task(Of String)
+                    Return Task.FromResult(Show())
+                End Function
+            End Class
+
+            Public Class SaveFileDialog
+                Public Property Title As String = "儲存檔案"
+                Public Property DefaultExtension As String
+                Public Property Filter As String
+                Public Event FileOk As EventHandler(Of String)
+
+                Public Function Show(Optional defaultFileName As String = Nothing) As String
+                    Dim svc = If(App.Services IsNot Nothing, App.Services.GetService(Of IDialogService)(), New DialogService())
+                    Dim res = If(svc IsNot Nothing, svc.ShowSaveFileDialog(Title, If(defaultFileName, "Untitled"), DefaultExtension, Filter), Nothing)
+                    If Not String.IsNullOrEmpty(res) Then RaiseEvent FileOk(Me, res)
+                    Return res
+                End Function
+
+                Public Function ShowAsync(Optional defaultFileName As String = Nothing) As Task(Of String)
+                    Return Task.FromResult(Show(defaultFileName))
+                End Function
+            End Class
+
+            Public Class MessageBox
+                Public Property Title As String = "提示"
+                Public Property Message As String = String.Empty
+                Public Event Confirmed As EventHandler(Of Boolean?)
+
+                Public Function Show() As Boolean?
+                    Dim svc = If(App.Services IsNot Nothing, App.Services.GetService(Of IDialogService)(), New DialogService())
+                    Dim res As Boolean? = If(svc IsNot Nothing, svc.ShowMessageBox(Message, Title), True)
+                    RaiseEvent Confirmed(Me, res)
+                    Return res
+                End Function
+
+                Public Function ShowAsync(Optional msg As String = Nothing, Optional ttl As String = Nothing) As Task(Of Boolean?)
+                    If msg IsNot Nothing Then Message = msg
+                    If ttl IsNot Nothing Then Title = ttl
+                    Return Task.FromResult(Show())
+                End Function
+            End Class
+
+            Public Interface IBluetoothClient
+                Event DeviceDiscovered As EventHandler(Of String)
+                Event Connected As EventHandler
+                Event Disconnected As EventHandler
+                Event DataReceived As EventHandler(Of Byte())
+                Sub Connect(deviceAddress As String)
+                Sub Disconnect()
+                Sub Send(data As Byte())
+            End Interface
+
+            Public Class BluetoothClient
+                Implements IBluetoothClient
+
+                Public Event DeviceDiscovered As EventHandler(Of String) Implements IBluetoothClient.DeviceDiscovered
+                Public Event Connected As EventHandler Implements IBluetoothClient.Connected
+                Public Event Disconnected As EventHandler Implements IBluetoothClient.Disconnected
+                Public Event DataReceived As EventHandler(Of Byte()) Implements IBluetoothClient.DataReceived
+
+                Public Sub Connect(deviceAddress As String) Implements IBluetoothClient.Connect
+                    RaiseEvent Connected(Me, EventArgs.Empty)
+                End Sub
+
+                Public Sub Disconnect() Implements IBluetoothClient.Disconnect
+                    RaiseEvent Disconnected(Me, EventArgs.Empty)
+                End Sub
+
+                Public Sub Send(data As Byte()) Implements IBluetoothClient.Send
+                End Sub
+            End Class
+
+            Public Interface ISerialPortService
+                Event DataReceived As EventHandler(Of String)
+                Event ErrorReceived As EventHandler(Of String)
+                Event PinChanged As EventHandler
+                Sub Open(portName As String, Optional baudRate As Integer = 9600)
+                Sub Close()
+                Sub Write(text As String)
+            End Interface
+
+            Public Class SerialPortService
+                Implements ISerialPortService
+
+                Public Event DataReceived As EventHandler(Of String) Implements ISerialPortService.DataReceived
+                Public Event ErrorReceived As EventHandler(Of String) Implements ISerialPortService.ErrorReceived
+                Public Event PinChanged As EventHandler Implements ISerialPortService.PinChanged
+
+                Public Sub Open(portName As String, Optional baudRate As Integer = 9600) Implements ISerialPortService.Open
+                End Sub
+
+                Public Sub Close() Implements ISerialPortService.Close
+                End Sub
+
+                Public Sub Write(text As String) Implements ISerialPortService.Write
+                End Sub
+            End Class
+        End Namespace
+        """;
+        files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Services", "PlatformServices.vb"), platformServicesVb, SourceFileType.ProjectFile));
 
         // INavigationService.vb
         var inavVb = $"""
@@ -2659,24 +3324,36 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Services", "NavigationService.vb"), navVb, SourceFileType.ProjectFile));
 
+        // 彙整硬體服務 (VB)
+        var vbHardwareNodes = project.Documents
+            .SelectMany(d => AstTreeOperations.Flatten(d.RootNode))
+            .Where(n => n.Type is ControlType.BluetoothClient or ControlType.SerialPortService)
+            .ToList();
+        var vbExtraServices = new StringBuilder();
+        if (vbHardwareNodes.Any(n => n.Type == ControlType.BluetoothClient))
+            vbExtraServices.AppendLine("            services.AddSingleton(Of IBluetoothClient, BluetoothClient)()");
+        if (vbHardwareNodes.Any(n => n.Type == ControlType.SerialPortService))
+            vbExtraServices.AppendLine("            services.AddSingleton(Of ISerialPortService, SerialPortService)()");
+
         // ViewModels and Views
         var vbRegistrations = new StringBuilder();
         foreach (var doc in project.Documents)
         {
-            var viewRes = _vbViewGenerator.Generate(doc);
+            var effectiveDoc = doc with { RootNamespace = project.RootNamespace };
+            var viewRes = _vbViewGenerator.Generate(effectiveDoc);
             files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Views", viewRes.FileName), viewRes.Content, SourceFileType.View));
 
-            if (doc.ArchitectureMode != ArchitectureMode.CodeBehind)
+            if (effectiveDoc.ArchitectureMode != ArchitectureMode.CodeBehind)
             {
-                var vmRes = _vbViewModelGenerator.Generate(doc);
+                var vmRes = _vbViewModelGenerator.Generate(effectiveDoc);
                 files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "ViewModels", vmRes.FileName), vmRes.Content, SourceFileType.ViewModel));
 
-                vbRegistrations.AppendLine($"            services.AddTransient(Of {doc.ViewModelClassName})()");
-                vbRegistrations.AppendLine($"            services.AddTransient(Of {doc.ViewClassName})(Function(sp) New {doc.ViewClassName}() With {{ .DataContext = sp.GetRequiredService(Of {doc.ViewModelClassName})() }})");
+                vbRegistrations.AppendLine($"            services.AddTransient(Of {effectiveDoc.ViewModelClassName})()");
+                vbRegistrations.AppendLine($"            services.AddTransient(Of {effectiveDoc.ViewClassName})(Function(sp) New {effectiveDoc.ViewClassName}() With {{ .DataContext = sp.GetRequiredService(Of {effectiveDoc.ViewModelClassName})() }})");
             }
             else
             {
-                vbRegistrations.AppendLine($"            services.AddTransient(Of {doc.ViewClassName})()");
+                vbRegistrations.AppendLine($"            services.AddTransient(Of {effectiveDoc.ViewClassName})()");
             }
         }
 
@@ -2689,6 +3366,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         Imports Avalonia.Controls.ApplicationLifetimes
         Imports Avalonia.Themes.Fluent
         Imports Microsoft.Extensions.DependencyInjection
+        Imports Microsoft.Extensions.Logging
         Imports {project.RootNamespace}.Services
 
         Namespace {project.RootNamespace}
@@ -2754,7 +3432,16 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                 End Sub
 
                 Private Shared Sub ConfigureServices(services As IServiceCollection)
+                    Dim logService As New InMemoryLogService()
+                    logService.RedirectStandardOutput()
+                    services.AddSingleton(logService)
+                    services.AddLogging(Sub(builder)
+                                            builder.SetMinimumLevel(LogLevel.Debug)
+                                            builder.AddProvider(New InMemoryLoggerProvider(logService))
+                                        End Sub)
                     services.AddSingleton(Of INavigationService, NavigationService)()
+                    services.AddSingleton(Of IDialogService, DialogService)()
+        {vbExtraServices.ToString().TrimEnd()}
         {vbLogicRegistrations.ToString().TrimEnd()}
         {vbRegistrations.ToString().TrimEnd()}
                 End Sub
@@ -2774,7 +3461,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
           </PropertyGroup>
 
           <ItemGroup>
-            <ProjectReference Include="..\..\src\{sharedProjectName}\{sharedProjectName}.vbproj" />
+            <ProjectReference Include="../../src/{sharedProjectName}/{sharedProjectName}.vbproj" />
           </ItemGroup>
 
           <ItemGroup>
@@ -2834,7 +3521,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
               </PropertyGroup>
 
               <ItemGroup>
-                <ProjectReference Include="..\{sharedProjectName}\{sharedProjectName}.vbproj" />
+                <ProjectReference Include="../{sharedProjectName}/{sharedProjectName}.vbproj" />
                 <PackageReference Include="Avalonia.Android" Version="{PackageVersions.Avalonia}" />
                 <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
               </ItemGroup>
@@ -2956,7 +3643,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             var fsProjName = $"{baseProjectName}.Logic.FSharp";
             var fsDir = Path.Combine("src", fsProjName);
             slnxBuilder.AppendLine($"  <Project Path=\"src/{fsProjName}/{fsProjName}.fsproj\" />");
-            projectReferencesBuilder.AppendLine($"    <ProjectReference Include=\"..\\{fsProjName}\\{fsProjName}.fsproj\" />");
+            projectReferencesBuilder.AppendLine($"    <ProjectReference Include=\"../{fsProjName}/{fsProjName}.fsproj\" />");
 
             var fsCompileItems = new StringBuilder();
             foreach (var s in fsServices)
@@ -2989,7 +3676,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             var vbProjName = $"{baseProjectName}.Logic.VB";
             var vbDir = Path.Combine("src", vbProjName);
             slnxBuilder.AppendLine($"  <Project Path=\"src/{vbProjName}/{vbProjName}.vbproj\" />");
-            projectReferencesBuilder.AppendLine($"    <ProjectReference Include=\"..\\{vbProjName}\\{vbProjName}.vbproj\" />");
+            projectReferencesBuilder.AppendLine($"    <ProjectReference Include=\"../{vbProjName}/{vbProjName}.vbproj\" />");
 
             foreach (var s in vbServices)
             {
@@ -3016,13 +3703,14 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         {
             var cppProjName = $"{baseProjectName}.Logic.Cpp";
             var cppDir = Path.Combine("src", cppProjName);
+            var cppFilesList = new List<string>();
 
             foreach (var s in cppServices)
             {
-                var (h, cpp, cmake) = CppLogicGenerator.GenerateNative(s, cppProjName);
+                var (h, cpp, _) = CppLogicGenerator.GenerateNative(s, cppProjName);
                 files.Add(new GeneratedSourceFile(Path.Combine(cppDir, h.FileName), h.Content, SourceFileType.Service));
                 files.Add(new GeneratedSourceFile(Path.Combine(cppDir, cpp.FileName), cpp.Content, SourceFileType.Service));
-                files.Add(new GeneratedSourceFile(Path.Combine(cppDir, cmake.FileName), cmake.Content, SourceFileType.ProjectFile));
+                cppFilesList.Add(cpp.FileName);
 
                 var (iface, _) = CSharpLogicGenerator.Generate(s);
                 var bridge = CppLogicGenerator.GenerateCSharpBridge(s, cppProjName);
@@ -3031,6 +3719,9 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
 
                 diRegistrationsBuilder.AppendLine($"        services.AddSingleton<global::{s.Namespace}.{s.InterfaceName}, global::{s.Namespace}.{s.ServiceName}NativeBridge>();");
             }
+
+            var cmake = CppLogicGenerator.GenerateNativeCMake(cppProjName, cppFilesList);
+            files.Add(new GeneratedSourceFile(Path.Combine(cppDir, cmake.FileName), cmake.Content, SourceFileType.ProjectFile));
         }
     }
 
@@ -3072,7 +3763,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             var csProjName = $"{baseProjectName}.Logic.CSharp";
             var csDir = Path.Combine("src", csProjName);
             slnxBuilder.AppendLine($"  <Project Path=\"src/{csProjName}/{csProjName}.csproj\" />");
-            fsprojProjectReferences.AppendLine($"    <ProjectReference Include=\"..\\{csProjName}\\{csProjName}.csproj\" />");
+            fsprojProjectReferences.AppendLine($"    <ProjectReference Include=\"../{csProjName}/{csProjName}.csproj\" />");
 
             foreach (var s in csServices)
             {
@@ -3101,7 +3792,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             var vbProjName = $"{baseProjectName}.Logic.VB";
             var vbDir = Path.Combine("src", vbProjName);
             slnxBuilder.AppendLine($"  <Project Path=\"src/{vbProjName}/{vbProjName}.vbproj\" />");
-            fsprojProjectReferences.AppendLine($"    <ProjectReference Include=\"..\\{vbProjName}\\{vbProjName}.vbproj\" />");
+            fsprojProjectReferences.AppendLine($"    <ProjectReference Include=\"../{vbProjName}/{vbProjName}.vbproj\" />");
 
             foreach (var s in vbServices)
             {
@@ -3128,15 +3819,16 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         {
             var cppProjName = $"{baseProjectName}.Logic.Cpp";
             var cppDir = Path.Combine("src", cppProjName);
+            var cppFilesList = new List<string>();
 
             foreach (var s in cppServices)
             {
-                var (h, cpp, cmake) = CppLogicGenerator.GenerateNative(s, cppProjName);
+                var (h, cpp, _) = CppLogicGenerator.GenerateNative(s, cppProjName);
                 files.Add(new GeneratedSourceFile(Path.Combine(cppDir, h.FileName), h.Content, SourceFileType.Service));
                 files.Add(new GeneratedSourceFile(Path.Combine(cppDir, cpp.FileName), cpp.Content, SourceFileType.Service));
-                files.Add(new GeneratedSourceFile(Path.Combine(cppDir, cmake.FileName), cmake.Content, SourceFileType.ProjectFile));
+                cppFilesList.Add(cpp.FileName);
 
-                var fsIface = FSharpLogicGenerator.Generate(s);
+                var fsIface = FSharpLogicGenerator.Generate(s, interfaceOnly: true);
                 var bridge = CppLogicGenerator.GenerateFSharpBridge(s, cppProjName);
                 files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Services", fsIface.FileName), fsIface.Content, SourceFileType.Service));
                 files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Services", bridge.FileName), bridge.Content, SourceFileType.Service));
@@ -3145,6 +3837,9 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
 
                 diRegistrationsBuilder.AppendLine($"        services.AddSingleton<{s.Namespace}.{s.InterfaceName}, {s.Namespace}.{s.ServiceName}NativeBridge>() |> ignore");
             }
+
+            var cmake = CppLogicGenerator.GenerateNativeCMake(cppProjName, cppFilesList);
+            files.Add(new GeneratedSourceFile(Path.Combine(cppDir, cmake.FileName), cmake.Content, SourceFileType.ProjectFile));
         }
     }
 
@@ -3185,7 +3880,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             var csProjName = $"{baseProjectName}.Logic.CSharp";
             var csDir = Path.Combine("src", csProjName);
             slnxBuilder.AppendLine($"  <Project Path=\"src/{csProjName}/{csProjName}.csproj\" />");
-            vbprojProjectReferences.AppendLine($"    <ProjectReference Include=\"..\\{csProjName}\\{csProjName}.csproj\" />");
+            vbprojProjectReferences.AppendLine($"    <ProjectReference Include=\"../{csProjName}/{csProjName}.csproj\" />");
 
             foreach (var s in csServices)
             {
@@ -3214,7 +3909,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             var fsProjName = $"{baseProjectName}.Logic.FSharp";
             var fsDir = Path.Combine("src", fsProjName);
             slnxBuilder.AppendLine($"  <Project Path=\"src/{fsProjName}/{fsProjName}.fsproj\" />");
-            vbprojProjectReferences.AppendLine($"    <ProjectReference Include=\"..\\{fsProjName}\\{fsProjName}.fsproj\" />");
+            vbprojProjectReferences.AppendLine($"    <ProjectReference Include=\"../{fsProjName}/{fsProjName}.fsproj\" />");
 
             var fsCompileItems = new StringBuilder();
             foreach (var s in fsServices)
@@ -3246,13 +3941,14 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         {
             var cppProjName = $"{baseProjectName}.Logic.Cpp";
             var cppDir = Path.Combine("src", cppProjName);
+            var cppFilesList = new List<string>();
 
             foreach (var s in cppServices)
             {
-                var (h, cpp, cmake) = CppLogicGenerator.GenerateNative(s, cppProjName);
+                var (h, cpp, _) = CppLogicGenerator.GenerateNative(s, cppProjName);
                 files.Add(new GeneratedSourceFile(Path.Combine(cppDir, h.FileName), h.Content, SourceFileType.Service));
                 files.Add(new GeneratedSourceFile(Path.Combine(cppDir, cpp.FileName), cpp.Content, SourceFileType.Service));
-                files.Add(new GeneratedSourceFile(Path.Combine(cppDir, cmake.FileName), cmake.Content, SourceFileType.ProjectFile));
+                cppFilesList.Add(cpp.FileName);
 
                 var (iface, _) = VisualBasicLogicGenerator.Generate(s);
                 var bridge = CppLogicGenerator.GenerateVisualBasicBridge(s, cppProjName);
@@ -3261,6 +3957,9 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
 
                 diRegistrationsBuilder.AppendLine($"        services.AddSingleton(Of Global.{s.Namespace}.{s.InterfaceName}, Global.{s.Namespace}.{s.ServiceName}NativeBridge)()");
             }
+
+            var cmake = CppLogicGenerator.GenerateNativeCMake(cppProjName, cppFilesList);
+            files.Add(new GeneratedSourceFile(Path.Combine(cppDir, cmake.FileName), cmake.Content, SourceFileType.ProjectFile));
         }
     }
 
