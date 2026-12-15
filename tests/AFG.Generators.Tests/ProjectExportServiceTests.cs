@@ -2625,5 +2625,55 @@ public sealed class ProjectExportServiceTests
         desktopProj.Content.Should().NotContain("\\CrossPlatformGridApp.Shared\\");
         desktopProj.Content.Should().Contain("CrossPlatformGridApp.Shared/CrossPlatformGridApp.Shared");
     }
+
+    [Theory]
+    [InlineData(TargetLanguage.CSharp, "App.cs")]
+    [InlineData(TargetLanguage.FSharp, "App.fs")]
+    [InlineData(TargetLanguage.VisualBasic, "App.vb")]
+    public void GenerateFullProject_WithAndroidMobileViewportAndDataGrid_ShouldEmitSafeAreaScrollWrapperThemeAndTrimSettings(
+        TargetLanguage language,
+        string appFileName)
+    {
+        // Arrange
+        var doc = new FormDocument
+        {
+            ViewClassName = "MobileDashboardView",
+            ViewModelClassName = "MobileDashboardViewModel",
+            TargetLanguage = language,
+            RootNode = new AstNode
+            {
+                Type = ControlType.Canvas,
+                Children = [
+                    new AstNode
+                    {
+                        Id = "grid1",
+                        Name = "ItemsGrid",
+                        Type = ControlType.DataGrid
+                    }
+                ]
+            }
+        };
+
+        // Act
+        var files = _exportService.GenerateFullProject(doc, new ProjectExportOptions(IncludeMobileProject: true, CustomProjectName: "MobileSafeAreaApp"));
+        var appFile = files.First(f => f.FileName.EndsWith(appFileName, StringComparison.Ordinal));
+        var androidCsproj = files.First(f => f.FileName.EndsWith("MobileSafeAreaApp.Android.csproj", StringComparison.Ordinal));
+        var stylesXml = files.First(f => f.FileName.EndsWith("styles.xml", StringComparison.Ordinal));
+
+        // Assert
+        appFile.Content.Should().Contain("WrapForMobileViewport");
+        appFile.Content.Should().Contain("SafeAreaPadding");
+        appFile.Content.Should().Contain("avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml");
+        if (language == TargetLanguage.CSharp)
+        {
+            appFile.Content.Should().Contain("TopLevel.GetTopLevel(s_singleViewLifetime?.MainView)");
+            appFile.Content.Should().NotContain("(TopLevel?)s_singleViewLifetime?.MainView");
+        }
+
+        androidCsproj.Content.Should().Contain("<RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>");
+        androidCsproj.Content.Should().Contain("<PublishTrimmed>false</PublishTrimmed>");
+        androidCsproj.Content.Should().Contain("<RunAOTCompilation>false</RunAOTCompilation>");
+        stylesXml.Content.Should().Contain("<item name=\"android:fitsSystemWindows\">true</item>");
+    }
 }
 
