@@ -1,6 +1,7 @@
 // filepath: src/AFG.Generators/VisualBasic/VisualBasicViewModelGenerator.cs
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using AFG.Core.Enums;
@@ -31,7 +32,8 @@ public sealed class VisualBasicViewModelGenerator : ICodeGenerator
                 if (!properties.ContainsKey(propName))
                 {
                     var (vbType, defVal) = InferVBPropertyType(binding.TargetProperty, node.Type, binding.CustomDataType);
-                    properties[propName] = (vbType, defVal);
+                    var initVal = ExtractVBInitialValue(node, binding.TargetProperty, vbType);
+                    properties[propName] = (vbType, initVal ?? defVal);
                 }
             }
         }
@@ -330,6 +332,34 @@ public sealed class VisualBasicViewModelGenerator : ICodeGenerator
         var defaultCsType = ControlBindingCatalog.GetDefaultDataType(targetProperty, controlType);
         var mappedType = MapToVBType(defaultCsType);
         return (mappedType, GetDefaultValueForVBType(mappedType));
+    }
+
+    private static string? ExtractVBInitialValue(AstNode node, string targetProperty, string vbType)
+    {
+        return targetProperty switch
+        {
+            "Text" when vbType == "String" && !string.IsNullOrEmpty(node.Text) =>
+                $"\"{node.Text.Replace("\"", "\"\"")}\"",
+            "Content" when vbType == "String" && !string.IsNullOrEmpty(node.Content) =>
+                $"\"{node.Content.Replace("\"", "\"\"")}\"",
+            "IsChecked" when node.IsChecked.HasValue && (vbType == "Boolean" || vbType == "Boolean?") =>
+                node.IsChecked.Value ? "True" : "False",
+            "AutoPlay" when node.AutoPlay.HasValue && vbType == "Boolean" =>
+                node.AutoPlay.Value ? "True" : "False",
+            "IsLooping" when node.IsLooping.HasValue && vbType == "Boolean" =>
+                node.IsLooping.Value ? "True" : "False",
+            "Value" when node.Value.HasValue && vbType == "Double" =>
+                node.Value.Value.ToString("0.0############", CultureInfo.InvariantCulture),
+            "Value" when node.Value.HasValue && vbType == "Integer" =>
+                ((int)node.Value.Value).ToString(CultureInfo.InvariantCulture),
+            "Volume" when node.Volume.HasValue && vbType == "Double" =>
+                node.Volume.Value.ToString("0.0############", CultureInfo.InvariantCulture),
+            "Position" when node.Position.HasValue && vbType == "TimeSpan" =>
+                $"TimeSpan.FromSeconds({node.Position.Value.ToString("0.0############", CultureInfo.InvariantCulture)})",
+            "Source" when node.Type == ControlType.MediaPlayer && vbType == "String" && !string.IsNullOrEmpty(node.Source) =>
+                $"\"{node.Source.Trim().Replace("\"", "\"\"")}\"",
+            _ => null
+        };
     }
 
     private static string MapToVBType(string csharpType)

@@ -1,6 +1,7 @@
 // filepath: src/AFG.Generators/FSharp/FSharpViewModelGenerator.cs
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using AFG.Core.Enums;
@@ -31,7 +32,8 @@ public sealed class FSharpViewModelGenerator : ICodeGenerator
                 if (!properties.ContainsKey(propName))
                 {
                     var (fsharpType, defVal) = InferFSharpPropertyType(binding.TargetProperty, node.Type, binding.CustomDataType);
-                    properties[propName] = (fsharpType, defVal);
+                    var initVal = ExtractFSharpInitialValue(node, binding.TargetProperty, fsharpType);
+                    properties[propName] = (fsharpType, initVal ?? defVal);
                 }
             }
         }
@@ -360,6 +362,36 @@ public sealed class FSharpViewModelGenerator : ICodeGenerator
         var defaultCsType = ControlBindingCatalog.GetDefaultDataType(targetProperty, controlType);
         var mappedType = MapToFSharpType(defaultCsType);
         return (mappedType, GetDefaultValueForFSharpType(mappedType));
+    }
+
+    private static string? ExtractFSharpInitialValue(AstNode node, string targetProperty, string fsharpType)
+    {
+        return targetProperty switch
+        {
+            "Text" when fsharpType == "string" && !string.IsNullOrEmpty(node.Text) =>
+                $"\"{CSharpSyntaxSanitizer.EscapeStringLiteral(node.Text)}\"",
+            "Content" when fsharpType == "string" && !string.IsNullOrEmpty(node.Content) =>
+                $"\"{CSharpSyntaxSanitizer.EscapeStringLiteral(node.Content)}\"",
+            "IsChecked" when node.IsChecked.HasValue && fsharpType == "bool" =>
+                node.IsChecked.Value ? "true" : "false",
+            "IsChecked" when node.IsChecked.HasValue && fsharpType == "Nullable<bool>" =>
+                node.IsChecked.Value ? "Nullable(true)" : "Nullable(false)",
+            "AutoPlay" when node.AutoPlay.HasValue && fsharpType == "bool" =>
+                node.AutoPlay.Value ? "true" : "false",
+            "IsLooping" when node.IsLooping.HasValue && fsharpType == "bool" =>
+                node.IsLooping.Value ? "true" : "false",
+            "Value" when node.Value.HasValue && fsharpType == "float" =>
+                node.Value.Value.ToString("0.0############", CultureInfo.InvariantCulture),
+            "Value" when node.Value.HasValue && fsharpType == "int" =>
+                ((int)node.Value.Value).ToString(CultureInfo.InvariantCulture),
+            "Volume" when node.Volume.HasValue && fsharpType == "float" =>
+                node.Volume.Value.ToString("0.0############", CultureInfo.InvariantCulture),
+            "Position" when node.Position.HasValue && fsharpType == "TimeSpan" =>
+                $"TimeSpan.FromSeconds({node.Position.Value.ToString("0.0############", CultureInfo.InvariantCulture)})",
+            "Source" when node.Type == ControlType.MediaPlayer && fsharpType == "string" && !string.IsNullOrEmpty(node.Source) =>
+                $"\"{CSharpSyntaxSanitizer.EscapeStringLiteral(node.Source.Trim())}\"",
+            _ => null
+        };
     }
 
     private static string MapToFSharpType(string csharpType)

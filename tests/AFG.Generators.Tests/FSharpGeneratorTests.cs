@@ -180,4 +180,54 @@ public sealed class FSharpGeneratorTests
         codeBehindView.Content.Should().Contain("_heartbeatTimer.Tick.Add(fun e -> this.HeartbeatCommand(_heartbeatTimer, e))");
         codeBehindView.Content.Should().Contain("member private this.HeartbeatCommand(sender: obj, e: EventArgs) =");
     }
+
+    [Fact]
+    public void Generate_FSharpViewModel_WithBoundAstInitialValues_ShouldInitializeBackingFieldsFromAst()
+    {
+        // Arrange
+        var doc = new FormDocument
+        {
+            ViewClassName = "InitValuesView",
+            ViewModelClassName = "InitValuesViewModel",
+            RootNode = new AstNode
+            {
+                Type = ControlType.Canvas,
+                Children = [
+                    new AstNode
+                    {
+                        Type = ControlType.Button,
+                        Content = "Submit",
+                        Bindings = [new BindingDefinition { TargetProperty = "Content", ViewModelProperty = "ButtonTitle" }]
+                    },
+                    new AstNode
+                    {
+                        Type = ControlType.TextBox,
+                        Text = "InitialText",
+                        Bindings = [new BindingDefinition { TargetProperty = "Text", ViewModelProperty = "InputText" }]
+                    },
+                    new AstNode
+                    {
+                        Type = ControlType.CheckBox,
+                        IsChecked = true,
+                        Bindings = [new BindingDefinition { TargetProperty = "IsChecked", ViewModelProperty = "IsAgreed" }]
+                    },
+                    new AstNode
+                    {
+                        Type = ControlType.Slider,
+                        Value = 50,
+                        Bindings = [new BindingDefinition { TargetProperty = "Value", ViewModelProperty = "VolumeLevel" }]
+                    }
+                ]
+            }
+        };
+
+        // Act
+        var vm = _vmGen.Generate(doc);
+
+        // Assert
+        vm.Content.Should().Contain("let mutable _buttonTitle : string = \"Submit\"");
+        vm.Content.Should().Contain("let mutable _inputText : string = \"InitialText\"");
+        vm.Content.Should().Contain("let mutable _isAgreed : bool = true");
+        vm.Content.Should().Contain("let mutable _volumeLevel : float = 50.0");
+    }
 }

@@ -192,4 +192,54 @@ public sealed class VisualBasicGeneratorTests
         codeBehindView.Content.Should().Contain("AddHandler rootControl_child2.Click, AddressOf OnSaveClicked");
         codeBehindView.Content.Should().Contain("Private Sub OnSaveClicked(sender As Object, e As RoutedEventArgs)");
     }
+
+    [Fact]
+    public void Generate_VisualBasicViewModel_WithBoundAstInitialValues_ShouldInitializeBackingFieldsFromAst()
+    {
+        // Arrange
+        var doc = new FormDocument
+        {
+            ViewClassName = "InitValuesView",
+            ViewModelClassName = "InitValuesViewModel",
+            RootNode = new AstNode
+            {
+                Type = ControlType.Canvas,
+                Children = [
+                    new AstNode
+                    {
+                        Type = ControlType.Button,
+                        Content = "Submit",
+                        Bindings = [new BindingDefinition { TargetProperty = "Content", ViewModelProperty = "ButtonTitle" }]
+                    },
+                    new AstNode
+                    {
+                        Type = ControlType.TextBox,
+                        Text = "InitialText",
+                        Bindings = [new BindingDefinition { TargetProperty = "Text", ViewModelProperty = "InputText" }]
+                    },
+                    new AstNode
+                    {
+                        Type = ControlType.CheckBox,
+                        IsChecked = true,
+                        Bindings = [new BindingDefinition { TargetProperty = "IsChecked", ViewModelProperty = "IsAgreed" }]
+                    },
+                    new AstNode
+                    {
+                        Type = ControlType.Slider,
+                        Value = 50,
+                        Bindings = [new BindingDefinition { TargetProperty = "Value", ViewModelProperty = "VolumeLevel" }]
+                    }
+                ]
+            }
+        };
+
+        // Act
+        var vm = _vmGen.Generate(doc);
+
+        // Assert
+        vm.Content.Should().Contain("Private _buttonTitle As String = \"Submit\"");
+        vm.Content.Should().Contain("Private _inputText As String = \"InitialText\"");
+        vm.Content.Should().Contain("Private _isAgreed As Boolean = True");
+        vm.Content.Should().Contain("Private _volumeLevel As Double = 50.0");
+    }
 }
