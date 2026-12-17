@@ -10,4 +10,5 @@ public static class PackageVersions
     public const string CommunityToolkitMvvm = "8.4.2";
     public const string MicrosoftExtensionsDependencyInjection = "9.0.2";
     public const string MicrosoftExtensionsLogging = "9.0.2";
+    public const string SystemIoPorts = "10.0.1";
 }

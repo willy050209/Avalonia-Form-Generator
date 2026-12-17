@@ -868,11 +868,14 @@ public sealed class ProjectExportServiceTests
         var serialPortFile = files.FirstOrDefault(f => f.FileName.EndsWith(Path.Combine("Services", "SerialPortService.cs"), StringComparison.Ordinal));
 
         bluetoothFile.Should().NotBeNull();
-        bluetoothFile!.Content.Should().Contain("public class BluetoothClient");
+        bluetoothFile!.Content.Should().Contain("public sealed class BluetoothClient");
+        bluetoothFile.Content.Should().Contain("StartListening");
+        bluetoothFile.Content.Should().Contain("DiscoverDevices");
         bluetoothFile.Content.Should().Contain("public event EventHandler<byte[]>? DataReceived;");
 
         serialPortFile.Should().NotBeNull();
-        serialPortFile!.Content.Should().Contain("public class SerialPortService");
+        serialPortFile!.Content.Should().Contain("public sealed class SerialPortService");
+        serialPortFile.Content.Should().Contain("System.IO.Ports");
         serialPortFile.Content.Should().Contain("public event EventHandler<string>? DataReceived;");
     }
 
@@ -2674,6 +2677,101 @@ public sealed class ProjectExportServiceTests
         androidCsproj.Content.Should().Contain("<PublishTrimmed>false</PublishTrimmed>");
         androidCsproj.Content.Should().Contain("<RunAOTCompilation>false</RunAOTCompilation>");
         stylesXml.Content.Should().Contain("<item name=\"android:fitsSystemWindows\">true</item>");
+    }
+
+    [Theory]
+    [InlineData(TargetLanguage.CSharp, ".csproj")]
+    [InlineData(TargetLanguage.FSharp, ".fsproj")]
+    [InlineData(TargetLanguage.VisualBasic, ".vbproj")]
+    public async Task ExportToFolderAsync_WithBluetoothAndSerialPort_ShouldGenerateRealHardwareServicesAndBuildAcrossLanguages(
+        TargetLanguage language,
+        string projExt)
+    {
+        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_HwServices_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var doc = new FormDocument
+            {
+                ProjectName = "HwCommsApp",
+                RootNamespace = "HwCommsApp",
+                ViewClassName = "HwCommsView",
+                ViewModelClassName = "HwCommsViewModel",
+                TargetLanguage = language,
+                ArchitectureMode = ArchitectureMode.Hybrid,
+                EnableDependencyInjection = true,
+                RootNode = new AstNode
+                {
+                    Id = "root",
+                    Type = ControlType.Canvas,
+                    Children =
+                    [
+                        new AstNode { Id = "ble", Name = "BleClient", Type = ControlType.BluetoothClient },
+                        new AstNode { Id = "com", Name = "UartPort", Type = ControlType.SerialPortService }
+                    ]
+                }
+            };
+
+            await _exportService.ExportToFolderAsync(doc, tempFolder, new ProjectExportOptions(IncludeMobileProject: false, CustomProjectName: "HwCommsApp"));
+
+            var sharedProjPath = Path.Combine(tempFolder, "src", "HwCommsApp.Shared", $"HwCommsApp.Shared{projExt}");
+            var desktopProjPath = Path.Combine(tempFolder, "src", "HwCommsApp.Desktop", $"HwCommsApp.Desktop{projExt}");
+            File.Exists(sharedProjPath).Should().BeTrue();
+            File.Exists(desktopProjPath).Should().BeTrue();
+
+            var sharedProjContent = await File.ReadAllTextAsync(sharedProjPath);
+            sharedProjContent.Should().Contain($"Include=\"System.IO.Ports\" Version=\"{AFG.Generators.Constants.PackageVersions.SystemIoPorts}\"");
+
+            var servicesDir = Path.Combine(tempFolder, "src", "HwCommsApp.Shared", "Services");
+            var allServiceText = string.Join("\n", Directory.GetFiles(servicesDir).Select(File.ReadAllText));
+            allServiceText.Should().Contain("StartListening");
+            allServiceText.Should().Contain("DiscoverDevices");
+            allServiceText.Should().Contain("System.IO.Ports");
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = "dotnet",
+                Arguments = $"build \"{desktopProjPath}\" -c Release --nologo",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            using var proc = Process.Start(psi)!;
+            var stdout = await proc.StandardOutput.ReadToEndAsync();
+            var stderr = await proc.StandardError.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+
+            proc.ExitCode.Should().Be(0, $"Language={language} build failed:\n{stdout}\n{stderr}");
+        }
+        finally
+        {
+            if (Directory.Exists(tempFolder))
+            {
+                try { Directory.Delete(tempFolder, recursive: true); } catch { }
+            }
+        }
+    }
+
+    [Fact]
+    public void GenerateFullProject_WithoutSerialPortService_ShouldNotIncludeSystemIoPortsPackageReference()
+    {
+        var doc = new FormDocument
+        {
+            ProjectName = "PlainBtOnlyApp",
+            RootNamespace = "PlainBtOnlyApp",
+            ViewClassName = "MainView",
+            ViewModelClassName = "MainViewModel",
+            RootNode = new AstNode
+            {
+                Id = "root",
+                Type = ControlType.Canvas,
+                Children = [new AstNode { Id = "ble", Name = "BleClient", Type = ControlType.BluetoothClient }]
+            }
+        };
+
+        var files = _exportService.GenerateFullProject(doc, new ProjectExportOptions(IncludeMobileProject: false, CustomProjectName: "PlainBtOnlyApp"));
+        var sharedCsproj = files.First(f => f.FileName.EndsWith("PlainBtOnlyApp.Shared.csproj", StringComparison.Ordinal));
+        sharedCsproj.Content.Should().NotContain("System.IO.Ports");
     }
 }
 

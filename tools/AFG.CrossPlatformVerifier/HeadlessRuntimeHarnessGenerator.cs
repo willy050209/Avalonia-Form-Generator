@@ -537,16 +537,22 @@ public static class HeadlessRuntimeHarnessGenerator
 
                     // BluetoothClient & SerialPortService
                     var ble = services.GetRequiredService<global::{{rootNs}}.Services.IBluetoothClient>();
-                    bool bleConnected = false, bleDisconnected = false;
+                    bool bleConnected = false, bleDisconnected = false, bleLoopbackReceived = false;
                     ble.Connected += (_, _) => bleConnected = true;
                     ble.Disconnected += (_, _) => bleDisconnected = true;
-                    ble.Connect("00:11:22:33:44:55");
+                    ble.DataReceived += (_, bytes) =>
+                    {
+                        if (bytes.Length == 2 && bytes[0] == 0x01 && bytes[1] == 0x02)
+                            bleLoopbackReceived = true;
+                    };
+                    ble.Connect("loopback://00:11:22:33:44:55");
                     ble.Send([0x01, 0x02]);
                     ble.Disconnect();
-                    Assert(bleConnected && bleDisconnected, "BluetoothClient events failed");
+                    Assert(bleConnected && bleLoopbackReceived && bleDisconnected, "BluetoothClient loopback events failed");
 
                     var com = services.GetRequiredService<global::{{rootNs}}.Services.ISerialPortService>();
-                    com.Open("COM1", 115200);
+                    _ = com.GetAvailablePorts();
+                    com.Open("AFG_NONEXISTENT_PORT_PROBE", 115200);
                     com.Write("AT");
                     com.Close();
 

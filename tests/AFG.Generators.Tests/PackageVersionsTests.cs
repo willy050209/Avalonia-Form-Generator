@@ -14,9 +14,11 @@ public sealed class PackageVersionsTests
         PackageVersions.Avalonia.Should().NotBeNullOrWhiteSpace();
         PackageVersions.CommunityToolkitMvvm.Should().NotBeNullOrWhiteSpace();
         PackageVersions.MicrosoftExtensionsDependencyInjection.Should().NotBeNullOrWhiteSpace();
+        PackageVersions.SystemIoPorts.Should().NotBeNullOrWhiteSpace();
 
         Version.TryParse(PackageVersions.Avalonia, out _).Should().BeTrue();
         Version.TryParse(PackageVersions.CommunityToolkitMvvm, out _).Should().BeTrue();
         Version.TryParse(PackageVersions.MicrosoftExtensionsDependencyInjection, out _).Should().BeTrue();
+        Version.TryParse(PackageVersions.SystemIoPorts, out _).Should().BeTrue();
     }
 }
