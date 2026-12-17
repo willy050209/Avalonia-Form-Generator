@@ -82,10 +82,7 @@ public partial class ToolboxView : UserControl
 
         if (_isDragging)
         {
-            var topLevel = TopLevel.GetTopLevel(this);
-            var canvas = topLevel?.FindControl<DesignCanvas>("MainDesignCanvas")
-                         ?? this.FindAncestorOfType<MainView>()?.FindControl<DesignCanvas>("MainDesignCanvas");
-
+            var canvas = FindDesignCanvas();
             if (canvas is not null)
             {
                 var canvasPos = e.GetPosition(canvas);
@@ -111,10 +108,7 @@ public partial class ToolboxView : UserControl
 
             if (_isDragging && _dragCandidateItem is not null)
             {
-                var topLevel = TopLevel.GetTopLevel(this);
-                var canvas = topLevel?.FindControl<DesignCanvas>("MainDesignCanvas")
-                             ?? this.FindAncestorOfType<MainView>()?.FindControl<DesignCanvas>("MainDesignCanvas");
-
+                var canvas = FindDesignCanvas();
                 if (canvas is not null && canvas.ViewModel is not null)
                 {
                     var canvasPos = e.GetPosition(canvas);
@@ -144,6 +138,20 @@ public partial class ToolboxView : UserControl
             _isPointerDown = false;
             _dragCandidateItem = null;
         }
+    }
+
+    private DesignCanvas? FindDesignCanvas()
+    {
+        var canvas = this.FindAncestorOfType<MainView>()?.FindControl<DesignCanvas>("MainDesignCanvas");
+        if (canvas is not null)
+        {
+            return canvas;
+        }
+
+        var topLevel = TopLevel.GetTopLevel(this);
+        return topLevel is not null && NameScope.GetNameScope(topLevel) is not null
+            ? topLevel.FindControl<DesignCanvas>("MainDesignCanvas")
+            : null;
     }
 
     private void OnListBoxPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)

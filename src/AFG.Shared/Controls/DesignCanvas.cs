@@ -206,7 +206,17 @@ public sealed class DesignCanvas : Grid
             ctrl.IsVisible = node.IsVisible;
             ctrl.IsEnabled = node.IsEnabled;
 
-            if (ctrl is Button btn)
+            if (ctrl is CheckBox cb)
+            {
+                cb.Content = node.Content ?? "CheckBox";
+                cb.IsChecked = node.IsChecked;
+            }
+            else if (ctrl is RadioButton rb)
+            {
+                rb.Content = node.Content ?? "RadioButton";
+                rb.IsChecked = node.IsChecked;
+            }
+            else if (ctrl is Button btn)
             {
                 btn.Content = node.Content ?? node.Text ?? "Button";
             }
@@ -218,16 +228,6 @@ public sealed class DesignCanvas : Grid
             {
                 txt.Text = node.Text ?? string.Empty;
                 txt.PlaceholderText = node.Watermark;
-            }
-            else if (ctrl is CheckBox cb)
-            {
-                cb.Content = node.Content ?? "CheckBox";
-                cb.IsChecked = node.IsChecked;
-            }
-            else if (ctrl is RadioButton rb)
-            {
-                rb.Content = node.Content ?? "RadioButton";
-                rb.IsChecked = node.IsChecked;
             }
             else if (ctrl is Slider sl)
             {
