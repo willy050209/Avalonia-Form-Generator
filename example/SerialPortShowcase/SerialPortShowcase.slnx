@@ -1,0 +1,4 @@
+﻿<Solution>
+  <Project Path="src/SerialPortShowcase.Shared/SerialPortShowcase.Shared.csproj" />
+  <Project Path="src/SerialPortShowcase.Desktop/SerialPortShowcase.Desktop.csproj" />
+</Solution>

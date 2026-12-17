@@ -48,6 +48,8 @@ public sealed class ShowcaseExamplesExportTests
     [InlineData("HighPerformanceDrawingShowcase", "HighPerformanceDrawingShowcase.afg.json")]
     [InlineData("MediaPlayerShowcase", "MediaPlayerShowcase.afg.json")]
     [InlineData("MultiLanguageInteropShowcase", "MultiLanguageInteropShowcase.afg.json")]
+    [InlineData("BluetoothPeerShowcase", "BluetoothPeerShowcase.afg.json")]
+    [InlineData("SerialPortShowcase", "SerialPortShowcase.afg.json")]
     public async Task ExportShowcaseExample_ToTempDirectory_ShouldGenerateExpectedFiles(string folder, string fileName)
     {
         var rootDir = GetSolutionRoot();
@@ -100,6 +102,8 @@ public sealed class ShowcaseExamplesExportTests
     [InlineData("HighPerformanceDrawingShowcase")]
     [InlineData("MediaPlayerShowcase")]
     [InlineData("MultiLanguageInteropShowcase")]
+    [InlineData("BluetoothPeerShowcase")]
+    [InlineData("SerialPortShowcase")]
     public void ExampleProject_Files_ShouldExistInWorkspace(string folder)
     {
         var rootDir = GetSolutionRoot();

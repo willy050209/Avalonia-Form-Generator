@@ -1,0 +1,4 @@
+﻿<Solution>
+  <Project Path="src/BluetoothPeerShowcase.Shared/BluetoothPeerShowcase.Shared.csproj" />
+  <Project Path="src/BluetoothPeerShowcase.Desktop/BluetoothPeerShowcase.Desktop.csproj" />
+</Solution>
