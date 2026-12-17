@@ -1,5 +1,6 @@
 // filepath: src/AFG.Shared/Helpers/ImageConvolution.cs
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Threading.Tasks;
@@ -931,25 +932,7 @@ public static unsafe class ImageConvolution
 
         if (!rowInterior || !vectorized || hasPost)
         {
-            int xStart = 0;
-            int xEnd = width;
-            if (!hasPost && vectorized && rowInterior)
-            {
-                // 處理前 rx 個左邊界
-                Matrix2DBorderRange(srcScan0, srcCurrRow, dstRow, y, 0, global::System.Math.Min(rx, width), width, height, srcRowBytes, taps, bias, preserveAlpha, borderMode, postProcessor);
-                xStart = global::System.Math.Min(rx, width);
-                xEnd = global::System.Math.Max(xStart, width - rx);
-            }
-            else
-            {
-                Matrix2DBorderRange(srcScan0, srcCurrRow, dstRow, y, 0, width, width, height, srcRowBytes, taps, bias, preserveAlpha, borderMode, postProcessor);
-                return;
-            }
-
-            // 中央安全區走純 SIMD
-            Matrix2DInteriorSimd(srcScan0, srcCurrRow, dstRow, y, xStart, xEnd, srcRowBytes, taps, bias, preserveAlpha);
-            // 右邊界
-            Matrix2DBorderRange(srcScan0, srcCurrRow, dstRow, y, xEnd, width, width, height, srcRowBytes, taps, bias, preserveAlpha, borderMode, postProcessor);
+            Matrix2DBorderRange(srcScan0, srcCurrRow, dstRow, y, 0, width, width, height, srcRowBytes, taps, bias, preserveAlpha, borderMode, postProcessor);
             return;
         }
 
@@ -1031,7 +1014,24 @@ public static unsafe class ImageConvolution
             return;
         }
 
-        for (; x < xEnd; x++)
+        Matrix2DInteriorScalarFallback(srcScan0, srcCurrRow, dstRow, y, x, xEnd, srcRowBytes, taps, bias, preserveAlpha);
+    }
+
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Matrix2DInteriorScalarFallback(
+        byte* srcScan0,
+        byte* srcCurrRow,
+        byte* dstRow,
+        int y,
+        int xStart,
+        int xEnd,
+        int srcRowBytes,
+        ConvolutionKernel.SparseTap[] taps,
+        float bias,
+        bool preserveAlpha)
+    {
+        for (int x = xStart; x < xEnd; x++)
         {
             float b = bias, g = bias, r = bias, a = bias;
             for (int t = 0; t < taps.Length; t++)
@@ -1459,23 +1459,9 @@ public static unsafe class ImageConvolution
                 }
             }
         }
-
-        for (; ix < interiorEnd; ix++)
+        else
         {
-            float b = 0, g = 0, r = 0, a = preserveAlpha ? srcRow[ix * 4 + 3] : 0;
-            byte* srcWin = srcRow + (ix - radius) * 4;
-            for (int i = 0; i < size; i++)
-            {
-                byte* p = srcWin + i * 4;
-                float w = kernel[i];
-                b += p[0] * w; g += p[1] * w; r += p[2] * w;
-                if (!preserveAlpha) a += p[3] * w;
-            }
-            byte* outP = dstRow + ix * 4;
-            outP[0] = (byte)global::System.Math.Clamp((int)(b + 0.5f), 0, 255);
-            outP[1] = (byte)global::System.Math.Clamp((int)(g + 0.5f), 0, 255);
-            outP[2] = (byte)global::System.Math.Clamp((int)(r + 0.5f), 0, 255);
-            outP[3] = (byte)global::System.Math.Clamp((int)(a + 0.5f), 0, 255);
+            SeparableHorizontalScalarFallback(srcRow, dstRow, kernel, radius, size, ix, interiorEnd, preserveAlpha);
         }
 
         for (int x = interiorEnd; x < width; x++)
@@ -1491,6 +1477,37 @@ public static unsafe class ImageConvolution
                 if (!preserveAlpha) a += p[3] * w;
             }
             byte* outP = dstRow + x * 4;
+            outP[0] = (byte)global::System.Math.Clamp((int)(b + 0.5f), 0, 255);
+            outP[1] = (byte)global::System.Math.Clamp((int)(g + 0.5f), 0, 255);
+            outP[2] = (byte)global::System.Math.Clamp((int)(r + 0.5f), 0, 255);
+            outP[3] = (byte)global::System.Math.Clamp((int)(a + 0.5f), 0, 255);
+        }
+    }
+
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void SeparableHorizontalScalarFallback(
+        byte* srcRow,
+        byte* dstRow,
+        float* kernel,
+        int radius,
+        int size,
+        int ixStart,
+        int interiorEnd,
+        bool preserveAlpha)
+    {
+        for (int ix = ixStart; ix < interiorEnd; ix++)
+        {
+            float b = 0, g = 0, r = 0, a = preserveAlpha ? srcRow[ix * 4 + 3] : 0;
+            byte* srcWin = srcRow + (ix - radius) * 4;
+            for (int i = 0; i < size; i++)
+            {
+                byte* p = srcWin + i * 4;
+                float w = kernel[i];
+                b += p[0] * w; g += p[1] * w; r += p[2] * w;
+                if (!preserveAlpha) a += p[3] * w;
+            }
+            byte* outP = dstRow + ix * 4;
             outP[0] = (byte)global::System.Math.Clamp((int)(b + 0.5f), 0, 255);
             outP[1] = (byte)global::System.Math.Clamp((int)(g + 0.5f), 0, 255);
             outP[2] = (byte)global::System.Math.Clamp((int)(r + 0.5f), 0, 255);
@@ -1619,7 +1636,23 @@ public static unsafe class ImageConvolution
             return;
         }
 
-        for (; x2 < width; x2++)
+        SeparableVerticalScalarFallback(rowPtrs, origAlphaRow, dstRow, kernel, size, x2, width, bias, preserveAlpha);
+    }
+
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void SeparableVerticalScalarFallback(
+        byte** rowPtrs,
+        byte* origAlphaRow,
+        byte* dstRow,
+        float* kernel,
+        int size,
+        int xStart,
+        int width,
+        float bias,
+        bool preserveAlpha)
+    {
+        for (int x2 = xStart; x2 < width; x2++)
         {
             int offset = x2 * 4;
             float b = bias, g = bias, r = bias, a = preserveAlpha ? origAlphaRow[offset + 3] : bias;
@@ -1807,16 +1840,6 @@ public static unsafe class ImageConvolution
 
         if (!rowInterior || !vectorized || hasPost)
         {
-            if (vectorized && rowInterior && !hasPost)
-            {
-                int iStart = global::System.Math.Min(rx, width);
-                int iEnd = global::System.Math.Max(iStart, width - rx);
-                LuminanceGradientBorderRange(lumScan0, origSrcRow, dstRow, y, 0, iStart, width, height, tapsX, tapsY, bias, threshold, useL2, preserveAlpha, borderMode, postProcessor);
-                LuminanceGradientInteriorSimd(lumScan0, origSrcRow, dstRow, y, iStart, iEnd, width, tapsX, tapsY, bias, threshold, useL2, preserveAlpha);
-                LuminanceGradientBorderRange(lumScan0, origSrcRow, dstRow, y, iEnd, width, width, height, tapsX, tapsY, bias, threshold, useL2, preserveAlpha, borderMode, postProcessor);
-                return;
-            }
-
             LuminanceGradientBorderRange(lumScan0, origSrcRow, dstRow, y, 0, width, width, height, tapsX, tapsY, bias, threshold, useL2, preserveAlpha, borderMode, postProcessor);
             return;
         }

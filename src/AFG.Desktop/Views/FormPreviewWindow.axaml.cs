@@ -67,23 +67,20 @@ public partial class FormPreviewWindow : Window
         }
 
         // 同步啟動位置與視窗狀態
-        if (Enum.TryParse<WindowStartupLocation>(doc.WindowStartupLocation.ToString(), out var startupLoc))
+        WindowStartupLocation = doc.WindowStartupLocation switch
         {
-            WindowStartupLocation = startupLoc;
-        }
-        else
-        {
-            WindowStartupLocation = (WindowStartupLocation)doc.WindowStartupLocation;
-        }
+            AFG.Core.Enums.WindowStartupLocation.CenterScreen => WindowStartupLocation.CenterScreen,
+            AFG.Core.Enums.WindowStartupLocation.CenterOwner => WindowStartupLocation.CenterOwner,
+            _ => WindowStartupLocation.Manual
+        };
 
-        if (Enum.TryParse<WindowState>(doc.WindowState.ToString(), out var state))
+        WindowState = doc.WindowState switch
         {
-            WindowState = state;
-        }
-        else
-        {
-            WindowState = (WindowState)doc.WindowState;
-        }
+            AFG.Core.Enums.WindowState.Maximized => WindowState.Maximized,
+            AFG.Core.Enums.WindowState.Minimized => WindowState.Minimized,
+            AFG.Core.Enums.WindowState.FullScreen => WindowState.FullScreen,
+            _ => WindowState.Normal
+        };
 
         // 背景色同步
         if (!string.IsNullOrWhiteSpace(doc.BackgroundColor) && Color.TryParse(doc.BackgroundColor, out var color))

@@ -16,4 +16,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AFG.Generators.Tests" />
+    <InternalsVisibleTo Include="AFG.UI.Tests" />
+  </ItemGroup>
+
 </Project>

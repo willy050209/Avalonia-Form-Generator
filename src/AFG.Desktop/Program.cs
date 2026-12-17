@@ -1,5 +1,6 @@
 // filepath: src/AFG.Desktop/Program.cs
 using System;
+using System.Diagnostics.CodeAnalysis;
 using AFG.Shared;
 using Avalonia;
 using Avalonia.Controls;
@@ -10,6 +11,7 @@ namespace AFG.Desktop;
 internal static class Program
 {
     [STAThread]
+    [ExcludeFromCodeCoverage]
     public static void Main(string[] args)
     {
         BuildAvaloniaApp()
@@ -21,11 +23,16 @@ internal static class Program
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace()
-            .AfterSetup(builder =>
-            {
-                if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-                {
-                    desktop.MainWindow = new MainWindow(desktop.Args is { Length: > 0 } ? desktop.Args[0] : null);
-                }
-            });
+            .AfterSetup(OnAfterSetup);
+
+    internal static void OnAfterSetup(AppBuilder _) =>
+        ConfigureDesktopLifetime(Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime);
+
+    internal static void ConfigureDesktopLifetime(IClassicDesktopStyleApplicationLifetime? desktop)
+    {
+        if (desktop is not null)
+        {
+            desktop.MainWindow = new MainWindow(desktop.Args is { Length: > 0 } ? desktop.Args[0] : null);
+        }
+    }
 }

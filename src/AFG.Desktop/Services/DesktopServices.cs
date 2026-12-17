@@ -11,16 +11,27 @@ using Avalonia.Platform.Storage;
 
 namespace AFG.Desktop.Services;
 
-public sealed class DesktopFileDialogService(Func<TopLevel?> topLevelProvider) : IFileDialogService
+public sealed class DesktopFileDialogService : IFileDialogService
 {
-    private readonly Func<TopLevel?> _topLevelProvider = topLevelProvider ?? throw new ArgumentNullException(nameof(topLevelProvider));
+    private readonly Func<IStorageProvider?> _storageProviderProvider;
+
+    public DesktopFileDialogService(Func<TopLevel?> topLevelProvider)
+    {
+        ArgumentNullException.ThrowIfNull(topLevelProvider);
+        _storageProviderProvider = () => topLevelProvider()?.StorageProvider;
+    }
+
+    internal DesktopFileDialogService(Func<IStorageProvider?> storageProviderProvider)
+    {
+        _storageProviderProvider = storageProviderProvider ?? throw new ArgumentNullException(nameof(storageProviderProvider));
+    }
 
     public async Task<string?> OpenFileDialogAsync(string title, string filterExtension = "afg.json", string filterName = "AFG 表單模型")
     {
-        var topLevel = _topLevelProvider();
-        if (topLevel is null) return null;
+        var storageProvider = _storageProviderProvider();
+        if (storageProvider is null) return null;
 
-        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title,
             AllowMultiple = false,
@@ -38,10 +49,10 @@ public sealed class DesktopFileDialogService(Func<TopLevel?> topLevelProvider) :
 
     public async Task<string?> OpenImageFileDialogAsync(string title = "選擇圖片檔案")
     {
-        var topLevel = _topLevelProvider();
-        if (topLevel is null) return null;
+        var storageProvider = _storageProviderProvider();
+        if (storageProvider is null) return null;
 
-        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title,
             AllowMultiple = false,
@@ -63,10 +74,10 @@ public sealed class DesktopFileDialogService(Func<TopLevel?> topLevelProvider) :
 
     public async Task<string?> OpenMediaFileDialogAsync(string title = "選擇多媒體檔案")
     {
-        var topLevel = _topLevelProvider();
-        if (topLevel is null) return null;
+        var storageProvider = _storageProviderProvider();
+        if (storageProvider is null) return null;
 
-        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title,
             AllowMultiple = false,
@@ -97,10 +108,10 @@ public sealed class DesktopFileDialogService(Func<TopLevel?> topLevelProvider) :
 
     public async Task<string?> SaveFileDialogAsync(string title, string defaultFileName, string filterExtension, string filterName)
     {
-        var topLevel = _topLevelProvider();
-        if (topLevel is null) return null;
+        var storageProvider = _storageProviderProvider();
+        if (storageProvider is null) return null;
 
-        var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var file = await storageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = title,
             SuggestedFileName = defaultFileName,
@@ -119,10 +130,10 @@ public sealed class DesktopFileDialogService(Func<TopLevel?> topLevelProvider) :
 
     public async Task<string?> OpenFolderDialogAsync(string title)
     {
-        var topLevel = _topLevelProvider();
-        if (topLevel is null) return null;
+        var storageProvider = _storageProviderProvider();
+        if (storageProvider is null) return null;
 
-        var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        var folders = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = title,
             AllowMultiple = false
@@ -132,25 +143,36 @@ public sealed class DesktopFileDialogService(Func<TopLevel?> topLevelProvider) :
     }
 }
 
-public sealed class DesktopClipboardService(Func<TopLevel?> topLevelProvider) : IClipboardService
+public sealed class DesktopClipboardService : IClipboardService
 {
-    private readonly Func<TopLevel?> _topLevelProvider = topLevelProvider ?? throw new ArgumentNullException(nameof(topLevelProvider));
+    private readonly Func<IClipboard?> _clipboardProvider;
+
+    public DesktopClipboardService(Func<TopLevel?> topLevelProvider)
+    {
+        ArgumentNullException.ThrowIfNull(topLevelProvider);
+        _clipboardProvider = () => topLevelProvider()?.Clipboard;
+    }
+
+    internal DesktopClipboardService(Func<IClipboard?> clipboardProvider)
+    {
+        _clipboardProvider = clipboardProvider ?? throw new ArgumentNullException(nameof(clipboardProvider));
+    }
 
     public async Task SetTextAsync(string text)
     {
-        var topLevel = _topLevelProvider();
-        if (topLevel?.Clipboard is not null)
+        var clipboard = _clipboardProvider();
+        if (clipboard is not null)
         {
-            await topLevel.Clipboard.SetTextAsync(text);
+            await clipboard.SetTextAsync(text);
         }
     }
 
     public async Task<string?> GetTextAsync()
     {
-        var topLevel = _topLevelProvider();
-        if (topLevel?.Clipboard is not null)
+        var clipboard = _clipboardProvider();
+        if (clipboard is not null)
         {
-            return await topLevel.Clipboard.TryGetTextAsync();
+            return await clipboard.TryGetTextAsync();
         }
 
         return null;

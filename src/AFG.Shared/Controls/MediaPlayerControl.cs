@@ -131,6 +131,7 @@ public class MediaPlayerControl : UserControl
     private readonly TextBlock _timeTextBlock;
     private readonly DispatcherTimer _playbackTimer;
     private static readonly HttpClient s_httpClient = new();
+    internal static Func<HttpClient>? TestHttpClientFactory { get; set; }
     private int _tickCount;
     private bool _isUserSeeking;
 
@@ -504,7 +505,8 @@ public class MediaPlayerControl : UserControl
             {
                 try
                 {
-                    var bytes = await s_httpClient.GetByteArrayAsync(trimmed);
+                    var client = TestHttpClientFactory?.Invoke() ?? s_httpClient;
+                    var bytes = await client.GetByteArrayAsync(trimmed);
                     using var ms = new MemoryStream(bytes);
                     loadedBitmap = new Bitmap(ms);
                 }

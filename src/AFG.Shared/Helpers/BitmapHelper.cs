@@ -1,6 +1,7 @@
 // filepath: src/AFG.Shared/Helpers/BitmapHelper.cs
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
@@ -950,25 +951,7 @@ public static class BitmapExtensions
 
         if (Vector512.IsHardwareAccelerated && width >= 16)
         {
-            var vMaskByte = Vector512.Create(0xFFu);
-            var vMaskAlpha = Vector512.Create(0xFF000000u);
-            var vWR = Vector512.Create(9798u);
-            var vWG = Vector512.Create(19235u);
-            var vWB = Vector512.Create(3735u);
-            var vBias = Vector512.Create(16384u);
-            var vReplicate = Vector512.Create(0x00010101u);
-
-            int limit = width - (width % 16);
-            for (; x < limit; x += 16)
-            {
-                var v = Vector512.Load(px + x);
-                var b = v & vMaskByte;
-                var g = (v >>> 8) & vMaskByte;
-                var r = (v >>> 16) & vMaskByte;
-                var a = v & vMaskAlpha;
-                var gray = (r * vWR + g * vWG + b * vWB + vBias) >>> 15;
-                Vector512.Store(a | (gray * vReplicate), px + x);
-            }
+            x = ApplyGrayscaleRowVector512(px, width);
         }
 
         if (Vector256.IsHardwareAccelerated && width - x >= 8)
@@ -1023,6 +1006,33 @@ public static class BitmapExtensions
             uint gray = (((v >> 16) & 0xFFu) * 9798u + ((v >> 8) & 0xFFu) * 19235u + (v & 0xFFu) * 3735u + 16384u) >> 15;
             px[x] = (v & 0xFF000000u) | (gray * 0x00010101u);
         }
+    }
+
+    [ExcludeFromCodeCoverage]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static unsafe int ApplyGrayscaleRowVector512(uint* px, int width)
+    {
+        var vMaskByte = Vector512.Create(0xFFu);
+        var vMaskAlpha = Vector512.Create(0xFF000000u);
+        var vWR = Vector512.Create(9798u);
+        var vWG = Vector512.Create(19235u);
+        var vWB = Vector512.Create(3735u);
+        var vBias = Vector512.Create(16384u);
+        var vReplicate = Vector512.Create(0x00010101u);
+
+        int x = 0;
+        int limit = width - (width % 16);
+        for (; x < limit; x += 16)
+        {
+            var v = Vector512.Load(px + x);
+            var b = v & vMaskByte;
+            var g = (v >>> 8) & vMaskByte;
+            var r = (v >>> 16) & vMaskByte;
+            var a = v & vMaskAlpha;
+            var gray = (r * vWR + g * vWG + b * vWB + vBias) >>> 15;
+            Vector512.Store(a | (gray * vReplicate), px + x);
+        }
+        return x;
     }
 
     /// <summary>
@@ -1224,6 +1234,8 @@ public static class BitmapExtensions
         ImageConvolution.ApplyUnsharpMask(bitmap, radius, amount, threshold, sigma, opts);
     }
 
+    internal static Func<System.Net.Http.HttpClient>? TestHttpClientFactory { get; set; }
+
     /// <summary>
     /// 載入本機檔案路徑或 avares:// 資源路徑之 Bitmap（具備動態組件修正、相對路徑尋訪與磁碟目錄後備容錯機制）。
     /// </summary>
@@ -1252,7 +1264,7 @@ public static class BitmapExtensions
         {
             try
             {
-                using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var client = TestHttpClientFactory?.Invoke() ?? new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
                 var bytes = client.GetByteArrayAsync(trimmed).GetAwaiter().GetResult();
                 using var ms = new System.IO.MemoryStream(bytes);
                 return new Bitmap(ms);
