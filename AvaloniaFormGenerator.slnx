@@ -8,5 +8,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/AFG.Core.Tests/AFG.Core.Tests.csproj" />
     <Project Path="tests/AFG.Generators.Tests/AFG.Generators.Tests.csproj" />
+    <Project Path="tests/AFG.UI.Tests/AFG.UI.Tests.csproj" />
   </Folder>
 </Solution>
