@@ -23,40 +23,44 @@ public partial class ToolboxView : UserControl
     {
         InitializeComponent();
 
-        var listBox = this.FindControl<ListBox>("ToolboxListBox");
-        if (listBox is not null)
+        var scrollViewer = this.FindControl<ScrollViewer>("ToolboxScrollViewer");
+        if (scrollViewer is not null)
         {
-            // 使用 Tunnel 策略及時捕獲滑鼠交互
-            listBox.AddHandler(InputElement.PointerPressedEvent, OnListBoxPointerPressed, RoutingStrategies.Tunnel);
-            listBox.AddHandler(InputElement.PointerMovedEvent, OnListBoxPointerMoved, RoutingStrategies.Tunnel);
-            listBox.AddHandler(InputElement.PointerReleasedEvent, OnListBoxPointerReleased, RoutingStrategies.Tunnel);
-            listBox.AddHandler(InputElement.PointerCaptureLostEvent, OnListBoxPointerCaptureLost, RoutingStrategies.Tunnel);
-            listBox.DoubleTapped += OnListBoxDoubleTapped;
+            // 使用 Tunnel 策略於分類群組容器內及時捕獲控制項滑鼠交互
+            scrollViewer.AddHandler(InputElement.PointerPressedEvent, OnListBoxPointerPressed, RoutingStrategies.Tunnel);
+            scrollViewer.AddHandler(InputElement.PointerMovedEvent, OnListBoxPointerMoved, RoutingStrategies.Tunnel);
+            scrollViewer.AddHandler(InputElement.PointerReleasedEvent, OnListBoxPointerReleased, RoutingStrategies.Tunnel);
+            scrollViewer.DoubleTapped += OnListBoxDoubleTapped;
         }
+
+        AddHandler(InputElement.PointerCaptureLostEvent, OnListBoxPointerCaptureLost, RoutingStrategies.Direct);
     }
 
     private void OnListBoxPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
+            var visual = e.Source as Visual;
+            var listBoxItem = visual?.FindAncestorOfType<ListBoxItem>();
+            if (listBoxItem?.DataContext is not ToolboxItem candidate)
+            {
+                _isPointerDown = false;
+                _dragCandidateItem = null;
+                return;
+            }
+
             _pointerDownPos = e.GetPosition(this);
             _isPointerDown = true;
             _isDragging = false;
+            _dragCandidateItem = candidate;
 
-            var visual = e.Source as Visual;
-            var listBoxItem = visual?.FindAncestorOfType<ListBoxItem>();
-            _dragCandidateItem = listBoxItem?.DataContext as ToolboxItem;
-
-            if (_dragCandidateItem is not null)
+            if (DataContext is ToolboxViewModel vm && vm.SelectedItem != _dragCandidateItem)
             {
-                if (DataContext is ToolboxViewModel vm && vm.SelectedItem != _dragCandidateItem)
-                {
-                    vm.SelectedItem = _dragCandidateItem;
-                }
-
-                // 捕獲滑鼠指標，確保拖曳跨出工具箱以及在畫布上釋放時，能完整接收 PointerMoved 與 PointerReleased
-                e.Pointer.Capture(this);
+                vm.SelectedItem = _dragCandidateItem;
             }
+
+            // 捕獲滑鼠指標，確保拖曳跨出工具箱以及在畫布上釋放時，能完整接收 PointerMoved 與 PointerReleased
+            e.Pointer.Capture(this);
         }
     }
 
@@ -87,14 +91,9 @@ public partial class ToolboxView : UserControl
             {
                 var canvasPos = e.GetPosition(canvas);
                 var canvasBounds = new Rect(0, 0, canvas.Bounds.Width, canvas.Bounds.Height);
-                if (canvasBounds.Contains(canvasPos))
-                {
-                    Cursor = new Cursor(StandardCursorType.DragCopy);
-                }
-                else
-                {
-                    Cursor = new Cursor(StandardCursorType.Hand);
-                }
+                Cursor = canvasBounds.Contains(canvasPos)
+                    ? new Cursor(StandardCursorType.DragCopy)
+                    : new Cursor(StandardCursorType.Hand);
             }
         }
     }
@@ -103,10 +102,16 @@ public partial class ToolboxView : UserControl
     {
         if (_isPointerDown)
         {
+            var wasDragging = _isDragging;
+            var candidate = _dragCandidateItem;
+            _isPointerDown = false;
+            _isDragging = false;
+            _dragCandidateItem = null;
+
             e.Pointer.Capture(null);
             Cursor = Cursor.Default;
 
-            if (_isDragging && _dragCandidateItem is not null)
+            if (wasDragging && candidate is not null)
             {
                 var canvas = FindDesignCanvas();
                 if (canvas is not null && canvas.ViewModel is not null)
@@ -120,7 +125,7 @@ public partial class ToolboxView : UserControl
                     {
                         var dropX = Math.Clamp(canvasPos.X, 0, Math.Max(0, canvas.Bounds.Width - 100));
                         var dropY = Math.Clamp(canvasPos.Y, 0, Math.Max(0, canvas.Bounds.Height - 40));
-                        canvas.ViewModel.AddControlFromToolbox(_dragCandidateItem, dropX, dropY);
+                        canvas.ViewModel.AddControlFromToolbox(candidate, dropX, dropY);
                     }
                 }
 
@@ -128,15 +133,11 @@ public partial class ToolboxView : UserControl
                 {
                     vm.EndDrag();
                 }
-                _isDragging = false;
             }
-            else if (_dragCandidateItem is not null && DataContext is ToolboxViewModel vm)
+            else if (candidate is not null && DataContext is ToolboxViewModel vm)
             {
-                vm.SelectedItem = _dragCandidateItem;
+                vm.SelectedItem = candidate;
             }
-
-            _isPointerDown = false;
-            _dragCandidateItem = null;
         }
     }
 
@@ -168,9 +169,16 @@ public partial class ToolboxView : UserControl
 
     private void OnListBoxDoubleTapped(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is ToolboxViewModel vm && vm.SelectedItem is not null)
+        if (DataContext is not ToolboxViewModel vm)
         {
-            vm.TriggerDoubleClick(vm.SelectedItem);
+            return;
+        }
+
+        var listBoxItem = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>();
+        if (listBoxItem?.DataContext is ToolboxItem item)
+        {
+            vm.SelectedItem = item;
+            vm.TriggerDoubleClick(item);
         }
     }
 }

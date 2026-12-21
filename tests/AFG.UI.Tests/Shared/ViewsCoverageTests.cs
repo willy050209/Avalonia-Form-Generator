@@ -215,7 +215,7 @@ public class ViewsCoverageTests
 
             var toolboxView = mainView.FindControl<ToolboxView>("LeftToolboxView")
                               ?? FindDescendant<ToolboxView>(mainView);
-            var listBox = toolboxView?.FindControl<ListBox>("ToolboxListBox");
+            var listBox = toolboxView is not null ? FindDescendant<ListBox>(toolboxView) : null;
             if (toolboxView is not null && listBox is not null)
             {
                 var firstItem = mainVm.Toolbox.FilteredItems.First();
@@ -244,14 +244,24 @@ public class ViewsCoverageTests
                 var moveProps = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other);
                 var relProps = new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased);
 
-                // 0. PointerMoved before PointerPressed -> !_isPointerDown early return
+                // 0a. Press & double-tap on non-item header (Expander) -> safely ignored
+                var expander = FindDescendant<Expander>(toolboxView);
+                if (expander is not null)
+                {
+                    expander.RaiseEvent(new PointerPressedEventArgs(expander, pointer, win, new Point(10, 10), 0, pressProps, KeyModifiers.None));
+                    expander.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, new PointerPressedEventArgs(expander, pointer, win, new Point(10, 10), 0, pressProps, KeyModifiers.None)));
+                }
+
+                // 0b. PointerMoved before PointerPressed -> !_isPointerDown early return
                 listBox.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, listBox, pointer, win, new Point(10, 10), 0, moveProps, KeyModifiers.None));
 
                 // 1. Drag from Toolbox onto DesignCanvas (pass win as rootVisual with window-space coordinates!)
+                var countBeforeDrag = mainVm.Canvas.Document.RootNode.Children.Count;
                 srcVisual.RaiseEvent(new PointerPressedEventArgs(srcVisual, pointer, win, new Point(5, 5), 0, pressProps, KeyModifiers.None));
                 srcVisual.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, srcVisual, pointer, win, canvasPointInWin, 0, moveProps, KeyModifiers.None));
                 srcVisual.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, srcVisual, pointer, win, leftOutInWin, 0, moveProps, KeyModifiers.None));
                 srcVisual.RaiseEvent(new PointerReleasedEventArgs(srcVisual, pointer, win, canvasPointInWin, 0, relProps, KeyModifiers.None, MouseButton.Left));
+                mainVm.Canvas.Document.RootNode.Children.Count.Should().Be(countBeforeDrag + 1);
 
                 // 2. Simple click without dragging (sets SelectedItem on release)
                 srcVisual.RaiseEvent(new PointerPressedEventArgs(srcVisual, pointer, win, new Point(5, 5), 0, pressProps, KeyModifiers.None));
@@ -265,16 +275,24 @@ public class ViewsCoverageTests
                     srcVisual.RaiseEvent(new PointerReleasedEventArgs(srcVisual, pointer, win, outPt, 0, relProps, KeyModifiers.None, MouseButton.Left));
                 }
 
-                // 4. Capture lost while dragging (PointerCaptureLostEvent is Direct, must be raised on listBox)
+                // 4. Capture lost while dragging (PointerCaptureLostEvent is Direct on ToolboxView)
                 srcVisual.RaiseEvent(new PointerPressedEventArgs(srcVisual, pointer, win, new Point(5, 5), 0, pressProps, KeyModifiers.None));
                 srcVisual.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, srcVisual, pointer, win, canvasPointInWin, 0, moveProps, KeyModifiers.None));
-                listBox.RaiseEvent(new PointerCaptureLostEventArgs(listBox, pointer));
+                toolboxView.RaiseEvent(new PointerCaptureLostEventArgs(toolboxView, pointer));
 
-                // 5. Double tapped with selected & null item & null DataContext
+                // 5. Double tapped with selected & null item & verify search/clear/expand/collapse UI bindings
                 mainVm.Toolbox.SelectedItem = firstItem;
                 srcVisual.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, new PointerPressedEventArgs(srcVisual, pointer, toolboxView, new Point(5, 5), 0, pressProps, KeyModifiers.None)));
                 mainVm.Toolbox.SelectedItem = null;
                 srcVisual.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, new PointerPressedEventArgs(srcVisual, pointer, toolboxView, new Point(5, 5), 0, pressProps, KeyModifiers.None)));
+
+                mainVm.Toolbox.SearchText = "藍牙";
+                Dispatcher.UIThread.RunJobs();
+                toolboxView.FindControl<Button>("ClearSearchButton")!.IsVisible.Should().BeTrue();
+                mainVm.Toolbox.ClearSearchCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                mainVm.Toolbox.ExpandAllCommand.Execute(null);
+                mainVm.Toolbox.CollapseAllCommand.Execute(null);
 
                 // 6. Standalone ToolboxView (no MainView ancestor -> tests TopLevel NameScope fallback & null canvas)
                 var saVm = new ToolboxViewModel();
@@ -285,7 +303,7 @@ public class ViewsCoverageTests
                 Dispatcher.UIThread.RunJobs();
                 try
                 {
-                    var saList = saBox.FindControl<ListBox>("ToolboxListBox")!;
+                    var saList = FindDescendant<ListBox>(saBox)!;
                     var saItem = (saList.ContainerFromIndex(0) as ListBoxItem) ?? FindDescendant<ListBoxItem>(saList)!;
                     saItem.ApplyTemplate();
                     FindDescendant<Avalonia.Controls.Presenters.ContentPresenter>(saItem)?.UpdateChild();
@@ -293,13 +311,13 @@ public class ViewsCoverageTests
                     var saChild = (IInputElement)((Visual?)FindDescendant<TextBlock>(saItem) ?? FindDescendant<Border>(saItem)!);
                     saChild.RaiseEvent(new PointerPressedEventArgs(saChild, pointer, saWin, new Point(5, 5), 0, pressProps, KeyModifiers.None));
                     saChild.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, saChild, pointer, saWin, new Point(60, 60), 0, moveProps, KeyModifiers.None));
-                    saList.RaiseEvent(new PointerCaptureLostEventArgs(saList, pointer));
+                    saBox.RaiseEvent(new PointerCaptureLostEventArgs(saBox, pointer));
                     saChild.RaiseEvent(new PointerPressedEventArgs(saChild, pointer, saWin, new Point(5, 5), 0, pressProps, KeyModifiers.None));
                     saChild.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, saChild, pointer, saWin, new Point(60, 60), 0, moveProps, KeyModifiers.None));
                     NameScope.SetNameScope(saWin, new NameScope());
                     saChild.RaiseEvent(new PointerReleasedEventArgs(saChild, pointer, saWin, new Point(60, 60), 0, relProps, KeyModifiers.None, MouseButton.Left));
                     saBox.DataContext = null;
-                    saList.RaiseEvent(new PointerCaptureLostEventArgs(saList, pointer));
+                    saBox.RaiseEvent(new PointerCaptureLostEventArgs(saBox, pointer));
                     saChild.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, new PointerPressedEventArgs(saChild, pointer, saWin, new Point(5, 5), 0, pressProps, KeyModifiers.None)));
                 }
                 finally
