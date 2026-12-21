@@ -27,16 +27,6 @@ public sealed class BmiCalculatorExampleTests
         return dir;
     }
 
-    static BmiCalculatorExampleTests()
-    {
-        var rootDir = GetSolutionRoot();
-        var targetDir = Path.Combine(rootDir, "example", "BmiCalculator");
-        if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
-        var targetPath = Path.Combine(targetDir, "BmiCalculator.afg.json");
-        var json = AfgSerializer.SerializeDocument(CreateBmiCalculatorDocument());
-        File.WriteAllText(targetPath, json);
-    }
-
     public static FormDocument CreateBmiCalculatorDocument()
     {
         return new FormDocument

@@ -21,32 +21,17 @@ public sealed class ShowcaseExamplesTests
         return dir;
     }
 
-    static ShowcaseExamplesTests()
-    {
-        var root = GetSolutionRoot();
-
-        var examples = new (string Folder, string FileName, Func<Models.Ast.FormDocument> Factory)[]
+    private static readonly Dictionary<string, Func<Models.Ast.FormDocument>> ExampleFactories =
+        new(StringComparer.Ordinal)
         {
-            ("BasicControlsShowcase", "BasicControlsShowcase.afg.json", ShowcaseExamplesDocumentBuilder.CreateBasicControlsDocument),
-            ("DialogsShowcase", "DialogsShowcase.afg.json", ShowcaseExamplesDocumentBuilder.CreateDialogsDocument),
-            ("PictureBoxShowcase", "PictureBoxShowcase.afg.json", ShowcaseExamplesDocumentBuilder.CreatePictureBoxDocument),
-            ("VectorGraphicsShowcase", "VectorGraphicsShowcase.afg.json", ShowcaseExamplesDocumentBuilder.CreateVectorGraphicsDocument),
-            ("HighPerformanceDrawingShowcase", "HighPerformanceDrawingShowcase.afg.json", ShowcaseExamplesDocumentBuilder.CreateHighPerformanceDrawingDocument),
-            ("MediaPlayerShowcase", "MediaPlayerShowcase.afg.json", ShowcaseExamplesDocumentBuilder.CreateMediaPlayerDocument),
-            ("MultiLanguageInteropShowcase", "MultiLanguageInteropShowcase.afg.json", ShowcaseExamplesDocumentBuilder.CreateMultiLanguageInteropDocument)
+            ["BasicControlsShowcase"] = ShowcaseExamplesDocumentBuilder.CreateBasicControlsDocument,
+            ["DialogsShowcase"] = ShowcaseExamplesDocumentBuilder.CreateDialogsDocument,
+            ["PictureBoxShowcase"] = ShowcaseExamplesDocumentBuilder.CreatePictureBoxDocument,
+            ["VectorGraphicsShowcase"] = ShowcaseExamplesDocumentBuilder.CreateVectorGraphicsDocument,
+            ["HighPerformanceDrawingShowcase"] = ShowcaseExamplesDocumentBuilder.CreateHighPerformanceDrawingDocument,
+            ["MediaPlayerShowcase"] = ShowcaseExamplesDocumentBuilder.CreateMediaPlayerDocument,
+            ["MultiLanguageInteropShowcase"] = ShowcaseExamplesDocumentBuilder.CreateMultiLanguageInteropDocument
         };
-
-        foreach (var (folder, fileName, factory) in examples)
-        {
-            var targetDir = Path.Combine(root, "example", folder);
-            if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
-
-            var filePath = Path.Combine(targetDir, fileName);
-            var doc = factory();
-            var json = AfgSerializer.SerializeDocument(doc);
-            File.WriteAllText(filePath, json);
-        }
-    }
 
     [Theory]
     [InlineData("BasicControlsShowcase", "BasicControlsShowcase.afg.json")]
@@ -80,5 +65,12 @@ public sealed class ShowcaseExamplesTests
         var roundtripDoc = AfgSerializer.DeserializeDocument(roundtripJson);
         roundtripDoc.ProjectName.Should().Be(doc.ProjectName);
         roundtripDoc.RootNode.Children.Count.Should().Be(doc.RootNode.Children.Count);
+
+        // Verify in-memory builder output without mutating checked-in example files
+        var builtDoc = ExampleFactories[folder]();
+        var builtJson = AfgSerializer.SerializeDocument(builtDoc);
+        var builtRoundtrip = AfgSerializer.DeserializeDocument(builtJson);
+        builtRoundtrip.ProjectName.Should().Be(doc.ProjectName);
+        builtRoundtrip.RootNode.Children.Count.Should().Be(doc.RootNode.Children.Count);
     }
 }
