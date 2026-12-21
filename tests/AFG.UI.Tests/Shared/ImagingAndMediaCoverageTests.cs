@@ -95,7 +95,7 @@ public class ImagingAndMediaCoverageTests
         return wb;
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void SimdHardware_And_BitmapExtensions_ShouldCoverAllModesAndSizes()
     {
         _ = SimdHardware.IsHardwareAccelerated;
@@ -203,7 +203,7 @@ public class ImagingAndMediaCoverageTests
         }
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void BitmapHelper_LoadBitmap_ShouldCoverLocalHttpAvaresAndDiskFallback()
     {
         BitmapHelper.LoadBitmap(null).Should().BeNull();
@@ -257,7 +257,7 @@ public class ImagingAndMediaCoverageTests
         }
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void ImageConvolution_ShouldCoverKernelsOptionsAndAllVectorBranches()
     {
         // Factory validation & normalization
