@@ -594,6 +594,17 @@ AvaloniaFormGenerator/
     - 執行 Git Commit。
 
 ---
+### 🔹 階段 38：多表單完整設計工作流、導覽事件 AST、三語言程式碼生成與互動預覽
+- [x] **階段狀態：已完成**
+- **目標**：補齊階段 9.1 尚未串接的設計器多表單工作流、導覽事件 AST、專案驗證、三語言 MVVM / Hybrid / Code-Behind 導覽程式碼生成、統一執行期導覽服務以及 `FormPreviewWindow` 即時互動多表單預覽，採 TDD 開發並維持全方案 > 95% 行與分支覆蓋率。
+- **任務清單**：
+  - [x] 38.1 **`AFG.Core` 模型、序列化與驗證**：新增 `NavigationMode`、`NavigationActionDefinition`、`EventMappingDefinition.Navigation`、`AfgSerializer.SerializeProject` / `DeserializeProject`（舊版單表單自動升級）與 `AstValidator.ValidateProject`（`AFG401`–`AFG405`）。
+  - [x] 38.2 **`AFG.Generators` 導覽程式碼生成與統一服務模板**：升級 C#、F#、VB.NET 的 `INavigationService`、`IWindowNavigationService`、`INavigationAware` 與 `DesktopWindowNavigationService`（`.Android` 自動降級 `NavigateTo`；F# 採用字串鍵 `viewRegistry`），同步串接三語言 ViewModel 與 Code-Behind View 生成器（含 VB 保留字跳脫與去重注入）。
+  - [x] 38.3 **`AFG.Shared` & `AFG.Desktop` 設計器與互動預覽**：實作 `CanvasViewModel.SwitchDocument` 獨立歷史堆疊、`MainViewModel` 多表單狀態／4 點連動重新命名／智慧存檔／多表單匯出、`MainView.axaml` 水平表單分頁列與重新命名對話框、`InspectorView.axaml` 導覽動作設定區、`FormRuntimePreviewBuilder` 導覽回呼重載與 `FormPreviewWindow` 多表單互動預覽。
+  - [x] 38.4 **驗證結果**：`Release /warnaserror` 0 Warning / 0 Error；6 個真實跨語言匯出多表單專案通過 `dotnet build -c Release`；全方案測試 **504/504 通過（0 失敗、0 跳過）**；合併覆蓋率 **Line 98.58% (20549/20844) / Branch 95.26% (8599/9027)**（`AFG.Core` 99.65% L / 95.55% B、`AFG.Desktop` 99.31% L / 96.55% B、`AFG.Generators` 99.08% L / 95.20% B、`AFG.Shared` 97.65% L / 95.15% B）。
+
+---
+
 ## 4. 驗證標準與品質指標
 
 1. **單元測試覆蓋率**：所有純函式、AST 操作、歷史堆疊、生成器與序列化演算法 100% 覆蓋。

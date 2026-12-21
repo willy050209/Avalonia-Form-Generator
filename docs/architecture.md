@@ -95,15 +95,24 @@ graph TD
 
 ## 3. 相依性注入 (DI) 與多表單導航架構設計
 
-在產生的專案中，透過 `Microsoft.Extensions.DependencyInjection` 建立跨平台服務容器，並提供統一的 `INavigationService` 支援多表單視圖切換與獨立業務邏輯服務注入：
+### 3.1 設計器多表單工作區狀態
+- **`MainViewModel` 持有專案層級狀態**：管理 `FormProjectDefinition Project`、`string ActiveFormName`、`ObservableCollection<FormTabItemViewModel> FormTabs` 與 `Dictionary<string, HistoryManager> _formHistories`。
+- **`CanvasViewModel.SwitchDocument(doc, history)`**：切換分頁時保留每張表單獨立的 Undo/Redo 堆疊，並以 `_isSwitchingDocument` 防護避免切換過程觸發屬性變更污染歷史紀錄。
+- **4 點連動重新命名（Cascade Rename）**：呼叫 `RenameForm(oldName, newName)`（或於屬性檢查器修改 `FormViewClassName`）時，同步更新 (1) `ViewClassName` 與 `ViewModelClassName`、(2) `_formHistories` 鍵值、(3) 若為起始表單同步更新 `Project.InitialFormName`、(4) 掃描所有表單之控制項與表單事件將 `Navigation.TargetFormName` 一併改寫。
+
+### 3.2 匯出專案執行期導覽架構
+在產生的專案中，透過 `Microsoft.Extensions.DependencyInjection` 建立跨平台服務容器，並提供統一的 `INavigationService`、`INavigationAware` 與平台可選的 `IWindowNavigationService` 支援堆疊式頁面切換、傳參與獨立視窗開啟（`.Android` 未註冊時自動降級為 `NavigateTo`）：
 
 ```mermaid
 graph TD
-    App["App.cs/fs/vb (ServiceCollection, ServiceProvider, SetActiveView)"]
-    
+    App["App.cs/fs/vb (ServiceCollection, viewRegistry, ConfigurePlatformServices)"]
+
     subgraph Navigation Layer
-        INav["INavigationService"]
-        Nav["NavigationService (IServiceProvider)"]
+        INav["INavigationService (NavigateTo / GoBack / ShowWindow / ShowDialogAsync)"]
+        IAware["INavigationAware (OnNavigatedTo)"]
+        IWinNav["IWindowNavigationService"]
+        DesktopWinNav["DesktopWindowNavigationService (.Desktop)"]
+        Nav["NavigationService (Stack + viewRegistry)"]
     end
 
     subgraph Business Logic Services Layer
@@ -113,7 +122,7 @@ graph TD
 
     subgraph ViewModel Layer
         VM1["HomeViewModel"]
-        VM2["OrderViewModel (Dynamically Injected with IOrderService)"]
+        VM2["OrderViewModel (Auto-Injected INavigationService & IOrderService)"]
     end
 
     subgraph View Layer
@@ -122,16 +131,21 @@ graph TD
     end
 
     App -->|Register Singleton| INav
+    App -->|ConfigurePlatformServices| DesktopWinNav
+    DesktopWinNav -.-> IWinNav
     INav -.-> Nav
+    Nav -->|Optional| IWinNav
+    Nav -->|Notify parameter| IAware
     App -->|Register Singleton| ILogic
     ILogic -.-> LogicImpl
     App -->|Register Transient| VM1
     App -->|Register Transient| VM2
     App -->|Register Transient| View1
     App -->|Register Transient| View2
-    
+
+    VM2 -->|Constructor Injection| INav
     VM2 -->|Constructor Injection| ILogic
-    Nav -->|NavigateTo<TView>| App
+    Nav -->|SetActiveView / GetActiveView| App
 ```
 
 ---

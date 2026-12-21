@@ -148,10 +148,54 @@ AFG 的 ViewModel 生成器嚴格遵循 `CommunityToolkit.Mvvm` 與 `Microsoft.E
 
 ## 3. App.cs 容器註冊與多表單導航
 
+### 3.1 統一執行期導覽契約 (`INavigationService` / `IWindowNavigationService` / `INavigationAware`)
+`ProjectExportService` 於 C#、F#、VB.NET 三種語言同步生成統一的堆疊式導覽介面與實作：
+
+```csharp
+public interface INavigationAware
+{
+    void OnNavigatedTo(object? parameter);
+}
+
+public interface IWindowNavigationService
+{
+    void ShowWindow(Control view, string title, object? parameter = null);
+    Task ShowDialogAsync(Control view, string title, object? parameter = null);
+}
+
+public interface INavigationService
+{
+    bool CanGoBack { get; }
+    void NavigateTo<TView>(object? parameter = null) where TView : Control;
+    void NavigateTo(Type viewType, object? parameter = null);
+    void NavigateTo(string formName, object? parameter = null);
+    void GoBack();
+    void ShowWindow<TView>(object? parameter = null) where TView : Control;
+    void ShowWindow(string formName, object? parameter = null);
+    Task ShowDialogAsync<TView>(object? parameter = null) where TView : Control;
+    Task ShowDialogAsync(string formName, object? parameter = null);
+}
+```
+
+- **堆疊與傳參**：`NavigationService` 內部維護 `Stack<Control> _history` 與 `IReadOnlyDictionary<string, Type> viewRegistry`；呼叫 `NavigateTo` 時會將 `App.GetActiveView()` 推入歷史堆疊，並在目標 View 的 `DataContext` 實作 `INavigationAware` 時自動觸發 `OnNavigatedTo(parameter)`。
+- **跨平台視窗防護**：`.Desktop` 宿主專案於 `Program` 透過 `App.ConfigurePlatformServices` 註冊 `DesktopWindowNavigationService` 支援獨立視窗與強制回應彈窗；`.Android` 行動端自動省略並安全降級為 `NavigateTo` 單頁切換。
+- **F# 前向參考防護**：因 F# 專案採嚴格由上至下編譯順序（ViewModel 早於後方表單的 View 編譯），F# 生成器統一使用字串鍵表單名稱（如 `nav.NavigateTo("DetailView", paramObj)`）搭配 `App.fs` 的 `viewRegistry` 解析，並採用安全樣式比對（`match ... with | :? INavigationService as nav ->`）與 `Unchecked.defaultof<obj>` 以符合 `<Nullable>enable</Nullable>` 規範。
+
+### 3.2 ViewModel 與 Code-Behind 導覽程式碼生成
+- **MVVM / Hybrid 模式**（`MvvmViewModelGenerator`、`FSharpViewModelGenerator`、`VisualBasicViewModelGenerator`）：
+  - 自動偵測控制項與表單事件中是否存在非 `None` 的 `Navigation` 動作。
+  - 若尚未在 `document.InjectedServices` 手動宣告 `INavigationService`，自動於 DI 建構子注入並去重。
+  - 依 `NavigationMode` 與 `IsAsync` 產生對應呼叫（VB.NET 自動對 `Return` 等保留字加上 `[Return]` 跳脫；C#/VB 非同步同步呼叫補上 `await Task.CompletedTask;` / `Await Task.Yield()` 防止警告）。
+- **Code-Behind 模式**（`CSharpMarkupViewGenerator`、`FSharpViewGenerator`、`VisualBasicViewGenerator`）：
+  - 表單事件、控制項事件與不可視元件事件皆直接透過 `App.Services`（F# 為 `ServiceHost.Services`）解析 `INavigationService` 並生成對應導覽呼叫；若 `ParameterExpression` 非字面常數（例如僅存在於 ViewModel 的屬性名稱），自動退回無參數或 `null` 並加上註解以保障編譯通過。
+
+### 3.3 App.cs 註冊範例
+
 ```csharp
 public partial class App : Application
 {
     public static IServiceProvider Services { get; private set; } = null!;
+    public static Action<IServiceCollection>? ConfigurePlatformServices { get; set; }
     private static Window? s_mainWindow;
 
     public override void OnFrameworkInitializationCompleted()
@@ -184,10 +228,19 @@ public partial class App : Application
         }
     }
 
+    public static Control? GetActiveView() => s_mainWindow?.Content as Control;
+
     private static void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton<INavigationService, NavigationService>();
-        services.AddSingleton<IOrderService, OrderService>();
+        var viewRegistry = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["HomeView"] = typeof(HomeView),
+            ["OrderView"] = typeof(OrderView)
+        };
+        services.AddSingleton<INavigationService>(sp =>
+            new NavigationService(sp, viewRegistry, sp.GetService<IWindowNavigationService>()));
+        services.AddSingleton<IDialogService, DialogService>();
+        ConfigurePlatformServices?.Invoke(services);
         services.AddTransient<HomeViewModel>();
         services.AddTransient<HomeView>(sp => new HomeView { DataContext = sp.GetRequiredService<HomeViewModel>() });
         services.AddTransient<OrderView>(sp => new OrderView { DataContext = sp.GetRequiredService<OrderViewModel>() });

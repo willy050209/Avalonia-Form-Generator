@@ -152,3 +152,10 @@
   - `AFG-osx-x64.tar.gz` (macOS Intel x64)
   - `AFG-osx-arm64.tar.gz` (macOS Apple Silicon M 系列)
 - **CI/CD 自動化安全驗證**：GitHub Actions 在 Windows、Linux、macOS 全平台單元與整合測試（325 項測試）100% 通過後自動產出 Single-File 自包含執行檔並發布至 GitHub Releases。
+
+### 2.11 多表單專案設計、視覺化導覽綁定與即時互動預覽
+- **水平表單分頁列管理**：中央畫布正上方提供表單分頁列，支援點擊切換分頁（每張表單保留獨立的 `Ctrl+Z` / `Ctrl+Y` 復原堆疊）、`+ 新增表單`、起始表單 `★` 標記，以及透過分頁右鍵選單或頂部「專案與架構」選單執行「設為起始表單」、「重新命名」、「複製表單」與「刪除表單」（系統保護不可刪除最後一張表單；刪除起始表單時自動重指派）。
+- **重構式連動重新命名（Cascade Rename）**：無論透過重新命名對話框或在表單屬性面板修改 `ViewClassName`，系統會自動同步更新 View/ViewModel 類別名稱、歷史堆疊字典鍵、起始表單設定以及全專案所有指向該表單的導覽事件。
+- **視覺化綁定導覽事件**：於右側檢查器的「事件命令」或「表單事件」區塊新增事件後，可在「表單導覽動作 (Navigation)」設定區選擇切換模式（`None` / `Navigate` / `GoBack` / `ShowWindow` / `ShowDialog`）、從動態下拉選單挑選目標表單並填寫選填參數運算式。
+- **智慧向下相容存檔**：開啟 `.afg.json` 時由 `AfgSerializer.DeserializeProject` 自動辨識單表單與多表單格式（舊版單表單自動升級）；儲存時若僅 1 張表單維持舊版單表單 JSON，超過 1 張表單則自動存為 `FormProjectDefinition` 格式。
+- **即時互動多表單預覽 (`F5`)**：預覽視窗載入整份多表單專案，可實際點擊按鈕驗證 `Navigate`（多表單時顯示頂部導覽列與返回鈕）、`GoBack`、`ShowWindow` 子視窗與 `ShowDialog` 強制回應彈窗。

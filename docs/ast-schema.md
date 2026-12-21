@@ -118,6 +118,18 @@ public sealed record FormProjectDefinition
 }
 ```
 
+### 2.1 向下相容序列化 (`AfgSerializer`)
+- `SerializeProject(FormProjectDefinition project)`：輸出完整多表單專案 JSON（包含 `documents` 陣列）。
+- `DeserializeProject(string json)`：檢查 JSON 根物件是否包含 `documents` 陣列屬性（不分大小寫）；若偵測為舊版單表單 `FormDocument` 格式，自動透過 `FormProjectDefinition.FromSingleDocument(doc)` 包裝升級，確保 100% 向下相容。
+
+### 2.2 專案層級驗證規則 (`AstValidator.ValidateProject`)
+存檔與匯出前彙整各表單的 `ValidateDocument(doc)` 結果，並額外檢核以下規則：
+- **`AFG401`**：`Documents` 清單為空（多表單專案至少必須包含一張表單）。
+- **`AFG402`**：發現重複的表單 `ViewClassName`（不分大小寫）。
+- **`AFG403`**：發現重複的 `ViewModelClassName`（不分大小寫）。
+- **`AFG404`**：`InitialFormName` 為空或不存在於 `Documents` 清單中。
+- **`AFG405`**：控制項或表單事件的 `Navigation.Mode` 為 `Navigate`、`ShowWindow` 或 `ShowDialog` 時，`TargetFormName` 為空或不存在於專案中（`None` 與 `GoBack` 不需指定目標表單）。
+
 ---
 
 ## 3. 業務邏輯服務與函數綱要 (Logic Services & Functions Schema)
@@ -316,6 +328,23 @@ public sealed record EventParameterDefinition(
 - `commandProperty`: ViewModel 端的 Command 屬性名稱（如 `SubmitCommand`, `DataReceivedCommand`, `FileOpenedCommand`）。
 - `parameters`: 多參數配置清單。生成器會自動將多參數包裝為可空的 `ValueTuple`，並在 View 端透過 `ExecuteCommandWithArgs` 或 ViewModel 建構子精準傳遞。
 - `isAsync`: `bool`（預設 `true`）。指定是否生成非同步 `async Task ...Async()` 方法或同步 `void ...()` 方法。不可視元件與對話方塊事件將在 ViewModel 建構子內自動訂閱並調用對應之 RelayCommand。
+- `navigation`: 選填的 `NavigationActionDefinition?`（預設 `null`，維持向下相容並納入 `Equals` 與 `GetHashCode`）：
+
+```csharp
+public enum NavigationMode
+{
+    None,
+    Navigate,    // 切換至目標表單並推入導覽堆疊
+    GoBack,      // 返回上一張表單
+    ShowWindow,  // 以獨立視窗開啟（Desktop 專用；行動端自動降級 NavigateTo）
+    ShowDialog   // 以強制回應彈窗開啟（Desktop 專用；行動端自動降級 NavigateTo）
+}
+
+public sealed record NavigationActionDefinition(
+    NavigationMode Mode = NavigationMode.None,
+    string? TargetFormName = null,
+    string? ParameterExpression = null);
+```
 
 ---
 
@@ -332,9 +361,11 @@ public sealed record EventParameterDefinition(
 所有生成之視覺控制項均明確設置 `IsHitTestVisible = true`：
 - 使用者可在預覽視窗內直接輸入打字 (`TextBox`)、點選與觸發按鈕動畫 (`Button`)、勾選切換 (`CheckBox`, `RadioButton`)、拖曳滑動條 (`Slider`)、展開下拉選單 (`ComboBox`)、切換清單選取 (`ListBox`) 與點選清除日誌 (`DebugConsole`)。
 
-### 6.3 抽象預覽服務 (`IPreviewWindowService`)
+### 6.3 抽象預覽服務 (`IPreviewWindowService`) 與多表單互動預覽
 遵循 MVVM 與跨平台原則，將多視窗生命週期抽象於 `AFG.Shared`，並於桌面端 `AFG.Desktop` 實作：
 - `OpenOrFocusCodePreview(MainViewModel)`：單例開啟或聚焦置頂獨立程式碼預覽視窗。
-- `OpenOrFocusFormPreview(FormDocument)`：單例開啟或聚焦置頂獨立表單執行期預覽視窗。
-- `UpdateCodePreview` / `UpdateFormPreview`：當主工作區屬性或階層變更時即時推播刷新。
+- `OpenOrFocusFormPreview(FormDocument)` / `OpenOrFocusFormPreview(FormProjectDefinition)`：單例開啟或聚焦置頂獨立表單執行期預覽視窗（保留單表單舊重載相容性）。
+- `UpdateCodePreview` / `UpdateFormPreview(FormDocument)` / `UpdateFormPreview(FormProjectDefinition)`：當主工作區屬性、階層或多表單清單變更時即時推播刷新。
+- `FormRuntimePreviewBuilder.BuildRuntimeControlTree(FormDocument doc, Action<NavigationActionDefinition>? onNavigate)`：保留單參數重載，並於傳入 `onNavigate` 時自動在具備導覽動作之 `Button.Click` 上掛載跳轉回呼。
+- `FormPreviewWindow` 載入 `FormProjectDefinition` 時會於多表單模式顯示頂部精簡 `PreviewNavBar`（含返回按鈕與當前表單名稱），並維護 `_previewHistory` 堆疊、`ShowWindow` 子視窗與 `ShowDialog` 強制回應視窗模擬（測試環境透過內部 `TestShowDialogAsync` 掛鉤避免無頭模式阻塞）。
 
