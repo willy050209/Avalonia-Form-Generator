@@ -11,9 +11,33 @@
         RequestedThemeVariant="Dark"
         Background="#18181B">
 
-    <ScrollViewer x:Name="PreviewScrollViewer"
-                  HorizontalScrollBarVisibility="Auto"
-                  VerticalScrollBarVisibility="Auto">
-        <!-- 執行期控制項樹將由 FormRuntimePreviewBuilder 動態掛載 -->
-    </ScrollViewer>
+    <Grid RowDefinitions="Auto, *">
+        <Border x:Name="PreviewNavBar"
+                Grid.Row="0"
+                IsVisible="False"
+                Background="#27272A"
+                BorderBrush="#3F3F46"
+                BorderThickness="0,0,0,1"
+                Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="PreviewBackButton"
+                        Content="← 返回"
+                        IsEnabled="False"
+                        Padding="8,2"
+                        FontSize="11"
+                        Click="OnPreviewBackClicked" />
+                <TextBlock x:Name="PreviewFormTitleText"
+                           FontSize="12"
+                           Foreground="#E4E4E7"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer x:Name="PreviewScrollViewer"
+                      Grid.Row="1"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto">
+            <!-- 執行期控制項樹將由 FormRuntimePreviewBuilder 動態掛載 -->
+        </ScrollViewer>
+    </Grid>
 </Window>

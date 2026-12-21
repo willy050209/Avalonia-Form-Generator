@@ -23,11 +23,20 @@ public static class FormRuntimePreviewBuilder
     /// </summary>
     /// <param name="doc">表單設計文件。</param>
     /// <returns>已具備完整幾何與互動能力的 Avalonia 根控制項。</returns>
-    public static Control BuildRuntimeControlTree(FormDocument doc)
+    public static Control BuildRuntimeControlTree(FormDocument doc) =>
+        BuildRuntimeControlTree(doc, onNavigate: null);
+
+    /// <summary>
+    /// 依據 FormDocument 建立執行期預覽控制項樹根節點，並可掛載多表單導覽回呼。
+    /// </summary>
+    /// <param name="doc">表單設計文件。</param>
+    /// <param name="onNavigate">點擊具備導覽動作之控制項時觸發的回呼。</param>
+    /// <returns>已具備完整幾何與互動能力的 Avalonia 根控制項。</returns>
+    public static Control BuildRuntimeControlTree(FormDocument doc, Action<NavigationActionDefinition>? onNavigate)
     {
         ArgumentNullException.ThrowIfNull(doc);
 
-        var rootControl = CreateRuntimeControl(doc.RootNode) ?? new Canvas();
+        var rootControl = CreateRuntimeControl(doc.RootNode, onNavigate) ?? new Canvas();
 
         if (rootControl is Canvas canvas)
         {
@@ -57,7 +66,13 @@ public static class FormRuntimePreviewBuilder
     /// </summary>
     /// <param name="node">AST 節點。</param>
     /// <returns>具備互動能力的 Avalonia 控制項；非可視元件則為 null。</returns>
-    public static Control? CreateRuntimeControl(AstNode node)
+    public static Control? CreateRuntimeControl(AstNode node) =>
+        CreateRuntimeControl(node, onNavigate: null);
+
+    /// <summary>
+    /// 依據 AST 節點建立單一 Avalonia 控制項及其子階層，並支援導覽事件掛載。
+    /// </summary>
+    public static Control? CreateRuntimeControl(AstNode node, Action<NavigationActionDefinition>? onNavigate)
     {
         if (node is null) return null;
 
@@ -72,10 +87,21 @@ public static class FormRuntimePreviewBuilder
         switch (node.Type)
         {
             case ControlType.Button:
-                control = new Button
+                var btn = new Button
                 {
                     Content = node.Content ?? node.Text ?? "Button"
                 };
+                if (onNavigate is not null)
+                {
+                    foreach (var evt in node.Events)
+                    {
+                        if (evt.Navigation is { Mode: not NavigationMode.None } nav)
+                        {
+                            btn.Click += (_, _) => onNavigate(nav);
+                        }
+                    }
+                }
+                control = btn;
                 break;
 
             case ControlType.TextBox:
@@ -256,7 +282,7 @@ public static class FormRuntimePreviewBuilder
                 var border = new Border();
                 foreach (var child in node.Children)
                 {
-                    var childControl = CreateRuntimeControl(child);
+                    var childControl = CreateRuntimeControl(child, onNavigate);
                     if (childControl is not null)
                     {
                         border.Child = childControl;
@@ -275,7 +301,7 @@ public static class FormRuntimePreviewBuilder
                 };
                 foreach (var child in node.Children)
                 {
-                    var childControl = CreateRuntimeControl(child);
+                    var childControl = CreateRuntimeControl(child, onNavigate);
                     if (childControl is not null)
                     {
                         sp.Children.Add(childControl);
@@ -296,7 +322,7 @@ public static class FormRuntimePreviewBuilder
                 }
                 foreach (var child in node.Children)
                 {
-                    var childControl = CreateRuntimeControl(child);
+                    var childControl = CreateRuntimeControl(child, onNavigate);
                     if (childControl is not null)
                     {
                         if (child.GridRow > 0) Grid.SetRow(childControl, child.GridRow);
@@ -313,7 +339,7 @@ public static class FormRuntimePreviewBuilder
                 var innerCanvas = new Canvas();
                 foreach (var child in node.Children)
                 {
-                    var childControl = CreateRuntimeControl(child);
+                    var childControl = CreateRuntimeControl(child, onNavigate);
                     if (childControl is not null)
                     {
                         innerCanvas.Children.Add(childControl);
@@ -326,7 +352,7 @@ public static class FormRuntimePreviewBuilder
                 var dockPanel = new DockPanel();
                 foreach (var child in node.Children)
                 {
-                    var childControl = CreateRuntimeControl(child);
+                    var childControl = CreateRuntimeControl(child, onNavigate);
                     if (childControl is not null)
                     {
                         if (child.Dock.HasValue)
@@ -348,7 +374,7 @@ public static class FormRuntimePreviewBuilder
                 };
                 foreach (var child in node.Children)
                 {
-                    var childControl = CreateRuntimeControl(child);
+                    var childControl = CreateRuntimeControl(child, onNavigate);
                     if (childControl is not null)
                     {
                         wrapPanel.Children.Add(childControl);
@@ -361,7 +387,7 @@ public static class FormRuntimePreviewBuilder
                 var scrollViewer = new ScrollViewer();
                 foreach (var child in node.Children)
                 {
-                    var childControl = CreateRuntimeControl(child);
+                    var childControl = CreateRuntimeControl(child, onNavigate);
                     if (childControl is not null)
                     {
                         scrollViewer.Content = childControl;

@@ -90,6 +90,21 @@
                               IsChecked="{Binding Canvas.SnapToGrid, Mode=TwoWay}" />
                 </MenuItem>
                 <MenuItem Header="專案與架構(_P)">
+                    <MenuItem Header="新增表單"
+                              Command="{Binding AddFormCommand}" />
+                    <MenuItem Header="重新命名目前表單..."
+                              Command="{Binding OpenRenameFormDialogCommand}"
+                              CommandParameter="{Binding ActiveFormName}" />
+                    <MenuItem Header="複製目前表單"
+                              Command="{Binding DuplicateFormCommand}"
+                              CommandParameter="{Binding ActiveFormName}" />
+                    <MenuItem Header="設目前表單為起始表單"
+                              Command="{Binding SetInitialFormCommand}"
+                              CommandParameter="{Binding ActiveFormName}" />
+                    <MenuItem Header="刪除目前表單"
+                              Command="{Binding DeleteFormCommand}"
+                              CommandParameter="{Binding ActiveFormName}" />
+                    <Separator />
                     <MenuItem Header="自訂專案名稱..."
                               Command="{Binding OpenProjectNameDialogCommand}" />
                     <Separator />
@@ -139,10 +154,90 @@
                           Background="#27272A"
                           ResizeDirection="Columns" />
 
-            <!-- 中央區塊：設計畫布 -->
-            <Grid Grid.Column="2" x:Name="CenterGrid" RowDefinitions="*">
+            <!-- 中央區塊：表單分頁列與設計畫布 -->
+            <Grid Grid.Column="2" x:Name="CenterGrid" RowDefinitions="Auto, *">
+                <!-- 多表單分頁列 (Form Tabs Bar) -->
+                <Border Grid.Row="0"
+                        Background="#18181B"
+                        BorderBrush="#27272A"
+                        BorderThickness="0,0,0,1"
+                        Padding="8,4">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <ScrollViewer Grid.Column="0"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="FormTabsControl" ItemsSource="{Binding FormTabs}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="4" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:FormTabItemViewModel">
+                                        <Border Background="#27272A"
+                                                BorderBrush="#3F3F46"
+                                                BorderThickness="1"
+                                                CornerRadius="4"
+                                                Padding="4,2">
+                                            <Border.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="設為起始表單"
+                                                              Command="{Binding $parent[views:MainView].((vm:MainViewModel)DataContext).SetInitialFormCommand}"
+                                                              CommandParameter="{Binding ViewClassName}" />
+                                                    <MenuItem Header="重新命名..."
+                                                              Command="{Binding $parent[views:MainView].((vm:MainViewModel)DataContext).OpenRenameFormDialogCommand}"
+                                                              CommandParameter="{Binding ViewClassName}" />
+                                                    <MenuItem Header="複製表單"
+                                                              Command="{Binding $parent[views:MainView].((vm:MainViewModel)DataContext).DuplicateFormCommand}"
+                                                              CommandParameter="{Binding ViewClassName}" />
+                                                    <Separator />
+                                                    <MenuItem Header="刪除表單"
+                                                              Command="{Binding $parent[views:MainView].((vm:MainViewModel)DataContext).DeleteFormCommand}"
+                                                              CommandParameter="{Binding ViewClassName}" />
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <TextBlock Text="★"
+                                                           IsVisible="{Binding IsInitialForm}"
+                                                           Foreground="#F59E0B"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center" />
+                                                <Button Content="{Binding ViewClassName}"
+                                                        Command="{Binding $parent[views:MainView].((vm:MainViewModel)DataContext).SwitchFormCommand}"
+                                                        CommandParameter="{Binding ViewClassName}"
+                                                        Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Padding="4,2"
+                                                        FontSize="12"
+                                                        Foreground="#F4F4F5" />
+                                                <Button Content="×"
+                                                        Command="{Binding $parent[views:MainView].((vm:MainViewModel)DataContext).DeleteFormCommand}"
+                                                        CommandParameter="{Binding ViewClassName}"
+                                                        Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Padding="3,0"
+                                                        FontSize="11"
+                                                        Foreground="#A1A1AA" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <Button Grid.Column="1"
+                                Content="+ 新增表單"
+                                Command="{Binding AddFormCommand}"
+                                Margin="8,0,0,0"
+                                Padding="8,3"
+                                FontSize="11"
+                                Background="#27272A"
+                                Foreground="#E4E4E7" />
+                    </Grid>
+                </Border>
+
                 <!-- 視覺畫布區 (ScrollViewer) -->
-                <ScrollViewer Grid.Row="0"
+                <ScrollViewer Grid.Row="1"
                               HorizontalScrollBarVisibility="Auto"
                               VerticalScrollBarVisibility="Auto"
                               Background="#09090B">
@@ -299,6 +394,52 @@
                                 Background="#27272A" />
                         <Button Content="確定"
                                 Command="{Binding ApplyProjectNameCommand}"
+                                Width="80"
+                                HorizontalContentAlignment="Center"
+                                Background="#2563EB"
+                                Foreground="White" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- 重新命名表單對話框遮罩 (Rename Form Modal Dialog) -->
+        <Border Grid.Row="0" Grid.RowSpan="3"
+                IsVisible="{Binding IsRenameFormDialogVisible}"
+                Background="#80000000"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                ZIndex="999">
+            <Border Background="#1E1E24"
+                    BorderBrush="#3F3F46"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Width="360"
+                    Padding="20"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    BoxShadow="0 8 32 0 #80000000">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="重新命名表單" FontSize="15" FontWeight="Bold" Foreground="#F4F4F5" />
+                    <TextBlock Text="系統將同步更新 View/ViewModel 類別名稱、起始表單設定以及所有指向此表單的導覽事件。"
+                               FontSize="11"
+                               Foreground="#71717A"
+                               TextWrapping="Wrap" />
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="新表單名稱 (View Class Name):" FontSize="11" Foreground="#A1A1AA" />
+                        <TextBox Text="{Binding RenameFormInput, Mode=TwoWay}"
+                                 PlaceholderText="例如: DetailView, SettingsView" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,8,0,0">
+                        <Button Content="取消"
+                                Command="{Binding CloseRenameFormDialogCommand}"
+                                Width="80"
+                                HorizontalContentAlignment="Center"
+                                Background="#27272A" />
+                        <Button Content="套用"
+                                Command="{Binding ApplyRenameFormCommand}"
                                 Width="80"
                                 HorizontalContentAlignment="Center"
                                 Background="#2563EB"

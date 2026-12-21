@@ -44,11 +44,12 @@ public sealed partial class CanvasViewModel : ObservableObject
     [ObservableProperty]
     private ToolboxItem? _activeDraggingItem;
 
-    public HistoryManager History { get; } = new();
+    public HistoryManager History { get; private set; } = new();
 
     public ObservableCollection<string> SelectedNodeIds { get; } = [];
 
     private readonly List<AstNode> _clipboard = [];
+    private bool _isSwitchingDocument;
 
     public IReadOnlyList<CanvasPreset> AvailablePresets { get; } = CanvasPreset.Presets;
 
@@ -108,6 +109,7 @@ public sealed partial class CanvasViewModel : ObservableObject
 
     partial void OnSelectedPresetChanged(CanvasPreset? value)
     {
+        if (_isSwitchingDocument) return;
         if (value is not null && !value.IsCustom)
         {
             CanvasWidth = value.Width;
@@ -125,6 +127,7 @@ public sealed partial class CanvasViewModel : ObservableObject
 
     partial void OnCanvasWidthChanged(double value)
     {
+        if (_isSwitchingDocument) return;
         if (Math.Abs(Document.CanvasWidth - value) > 0.1)
         {
             PushHistory();
@@ -136,6 +139,7 @@ public sealed partial class CanvasViewModel : ObservableObject
 
     partial void OnCanvasHeightChanged(double value)
     {
+        if (_isSwitchingDocument) return;
         if (Math.Abs(Document.CanvasHeight - value) > 0.1)
         {
             PushHistory();
@@ -147,6 +151,7 @@ public sealed partial class CanvasViewModel : ObservableObject
 
     partial void OnExportProjectNameChanged(string value)
     {
+        if (_isSwitchingDocument) return;
         var sanitized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         if (Document.ProjectName != sanitized)
         {
@@ -226,15 +231,60 @@ public sealed partial class CanvasViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(doc);
         History.Clear();
-        Document = doc;
-        CanvasWidth = doc.CanvasWidth;
-        CanvasHeight = doc.CanvasHeight;
-        ExportProjectName = !string.IsNullOrWhiteSpace(doc.ProjectName)
-            ? doc.ProjectName
-            : (doc.ViewClassName.EndsWith("View", StringComparison.OrdinalIgnoreCase)
-                ? doc.ViewClassName[..^4] + "App"
-                : doc.ViewClassName + "App");
-        MatchOrSetCustomPreset();
+        _isSwitchingDocument = true;
+        try
+        {
+            Document = doc;
+            CanvasWidth = doc.CanvasWidth;
+            CanvasHeight = doc.CanvasHeight;
+            ExportProjectName = !string.IsNullOrWhiteSpace(doc.ProjectName)
+                ? doc.ProjectName
+                : (doc.ViewClassName.EndsWith("View", StringComparison.OrdinalIgnoreCase)
+                    ? doc.ViewClassName[..^4] + "App"
+                    : doc.ViewClassName + "App");
+            MatchOrSetCustomPreset();
+        }
+        finally
+        {
+            _isSwitchingDocument = false;
+        }
+        OnPropertyChanged(nameof(UseCompiledBindings));
+        OnPropertyChanged(nameof(EnableDependencyInjection));
+        SelectedNodeIds.Clear();
+        SelectedNode = null;
+        ActiveGuideLines.Clear();
+        DocumentChanged?.Invoke(Document);
+        SelectionChanged?.Invoke(null);
+    }
+
+    /// <summary>
+    /// 切換至指定表單文件與其獨立歷史堆疊，不清空既有復原紀錄。
+    /// </summary>
+    public void SwitchDocument(FormDocument doc, HistoryManager history)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        ArgumentNullException.ThrowIfNull(history);
+
+        History = history;
+        OnPropertyChanged(nameof(History));
+
+        _isSwitchingDocument = true;
+        try
+        {
+            Document = doc;
+            CanvasWidth = doc.CanvasWidth;
+            CanvasHeight = doc.CanvasHeight;
+            ExportProjectName = !string.IsNullOrWhiteSpace(doc.ProjectName)
+                ? doc.ProjectName
+                : (doc.ViewClassName.EndsWith("View", StringComparison.OrdinalIgnoreCase)
+                    ? doc.ViewClassName[..^4] + "App"
+                    : doc.ViewClassName + "App");
+            MatchOrSetCustomPreset();
+        }
+        finally
+        {
+            _isSwitchingDocument = false;
+        }
         OnPropertyChanged(nameof(UseCompiledBindings));
         OnPropertyChanged(nameof(EnableDependencyInjection));
         SelectedNodeIds.Clear();

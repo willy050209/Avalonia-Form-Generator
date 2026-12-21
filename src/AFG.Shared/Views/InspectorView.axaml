@@ -311,6 +311,33 @@
                                                     </StackPanel>
                                                 </Border>
 
+                                                <!-- 表單導覽動作區塊 (Navigation Action) -->
+                                                <Border Background="#18181B" CornerRadius="4" Padding="6" Margin="0,2">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock Text="表單導覽動作 (Navigation)" FontSize="10" FontWeight="SemiBold" Foreground="#10B981" />
+                                                        <StackPanel Spacing="2">
+                                                            <TextBlock Text="切換模式 (NavigationMode)" FontSize="9" Foreground="#A1A1AA" />
+                                                            <ComboBox ItemsSource="{Binding $parent[views:InspectorView].((vm:InspectorViewModel)DataContext).NavigationModeOptions}"
+                                                                      SelectedItem="{Binding NavigationMode, Mode=TwoWay}"
+                                                                      FontSize="11"
+                                                                      HorizontalAlignment="Stretch" />
+                                                        </StackPanel>
+                                                        <StackPanel Spacing="2" IsVisible="{Binding IsNavigationTargetVisible}">
+                                                            <TextBlock Text="目標表單 (TargetFormName)" FontSize="9" Foreground="#A1A1AA" />
+                                                            <ComboBox ItemsSource="{Binding $parent[views:InspectorView].((vm:InspectorViewModel)DataContext).AvailableFormNames}"
+                                                                      SelectedItem="{Binding NavigationTargetFormName, Mode=TwoWay}"
+                                                                      FontSize="11"
+                                                                      HorizontalAlignment="Stretch" />
+                                                        </StackPanel>
+                                                        <StackPanel Spacing="2" IsVisible="{Binding IsNavigationParameterVisible}">
+                                                            <TextBlock Text="傳遞參數運算式 (選填)" FontSize="9" Foreground="#A1A1AA" />
+                                                            <TextBox Text="{Binding NavigationParameterExpression, Mode=TwoWay}"
+                                                                     PlaceholderText="屬性名稱或常數值"
+                                                                     FontSize="11" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+
                                                 <CheckBox IsChecked="{Binding IsAsync, Mode=TwoWay}"
                                                           Content="非同步命令 (Async RelayCommand)"
                                                           FontSize="11"
@@ -875,6 +902,33 @@
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <!-- 表單導覽動作區塊 (Navigation Action) -->
+                                                <Border Background="#18181B" CornerRadius="4" Padding="6" Margin="0,2">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock Text="表單導覽動作 (Navigation)" FontSize="10" FontWeight="SemiBold" Foreground="#10B981" />
+                                                        <StackPanel Spacing="2">
+                                                            <TextBlock Text="切換模式 (NavigationMode)" FontSize="9" Foreground="#A1A1AA" />
+                                                            <ComboBox ItemsSource="{Binding $parent[views:InspectorView].((vm:InspectorViewModel)DataContext).NavigationModeOptions}"
+                                                                      SelectedItem="{Binding NavigationMode, Mode=TwoWay}"
+                                                                      FontSize="11"
+                                                                      HorizontalAlignment="Stretch" />
+                                                        </StackPanel>
+                                                        <StackPanel Spacing="2" IsVisible="{Binding IsNavigationTargetVisible}">
+                                                            <TextBlock Text="目標表單 (TargetFormName)" FontSize="9" Foreground="#A1A1AA" />
+                                                            <ComboBox ItemsSource="{Binding $parent[views:InspectorView].((vm:InspectorViewModel)DataContext).AvailableFormNames}"
+                                                                      SelectedItem="{Binding NavigationTargetFormName, Mode=TwoWay}"
+                                                                      FontSize="11"
+                                                                      HorizontalAlignment="Stretch" />
+                                                        </StackPanel>
+                                                        <StackPanel Spacing="2" IsVisible="{Binding IsNavigationParameterVisible}">
+                                                            <TextBlock Text="傳遞參數運算式 (選填)" FontSize="9" Foreground="#A1A1AA" />
+                                                            <TextBox Text="{Binding NavigationParameterExpression, Mode=TwoWay}"
+                                                                     PlaceholderText="屬性名稱或常數值"
+                                                                     FontSize="11" />
+                                                        </StackPanel>
                                                     </StackPanel>
                                                 </Border>
 

@@ -97,6 +97,37 @@ public sealed class DesktopPreviewWindowService : IPreviewWindowService
     }
 
     /// <summary>
+    /// 開啟或聚焦獨立多表單專案執行期即時預覽視窗。
+    /// </summary>
+    public void OpenOrFocusFormPreview(FormProjectDefinition project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        if (_formPreviewWindow is not null)
+        {
+            _formPreviewWindow.ReloadProject(project);
+            _formPreviewWindow.Activate();
+            return;
+        }
+
+        var window = new FormPreviewWindow();
+        window.Closed += (_, _) => _formPreviewWindow = null;
+        _formPreviewWindow = window;
+
+        window.LoadProject(project);
+
+        var owner = _mainWindowProvider();
+        if (owner is not null)
+        {
+            window.Show(owner);
+        }
+        else
+        {
+            window.Show();
+        }
+    }
+
+    /// <summary>
     /// 當獨立程式碼視窗開啟時，即時更新其顯示內容。
     /// </summary>
     public void UpdateCodePreview(string viewCode, string vmCode)
@@ -116,6 +147,18 @@ public sealed class DesktopPreviewWindowService : IPreviewWindowService
         if (_formPreviewWindow is not null)
         {
             _formPreviewWindow.ReloadDocument(document);
+        }
+    }
+
+    /// <summary>
+    /// 當獨立表單預覽視窗開啟時，即時同步整份多表單專案定義。
+    /// </summary>
+    public void UpdateFormPreview(FormProjectDefinition project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        if (_formPreviewWindow is not null)
+        {
+            _formPreviewWindow.ReloadProject(project);
         }
     }
 }

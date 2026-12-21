@@ -253,10 +253,14 @@ public class DesktopTests
         var previewFromTop = new DesktopPreviewWindowService(() => (TopLevel?)owner);
         Action nullMainVm = () => previewFromTop.OpenOrFocusCodePreview(null!);
         nullMainVm.Should().Throw<ArgumentNullException>();
-        Action nullDocOpen = () => previewFromTop.OpenOrFocusFormPreview(null!);
+        Action nullDocOpen = () => previewFromTop.OpenOrFocusFormPreview((FormDocument)null!);
         nullDocOpen.Should().Throw<ArgumentNullException>();
-        Action nullDocUpdate = () => previewFromTop.UpdateFormPreview(null!);
+        Action nullDocUpdate = () => previewFromTop.UpdateFormPreview((FormDocument)null!);
         nullDocUpdate.Should().Throw<ArgumentNullException>();
+        Action nullProjOpen = () => previewFromTop.OpenOrFocusFormPreview((FormProjectDefinition)null!);
+        nullProjOpen.Should().Throw<ArgumentNullException>();
+        Action nullProjUpdate = () => previewFromTop.UpdateFormPreview((FormProjectDefinition)null!);
+        nullProjUpdate.Should().Throw<ArgumentNullException>();
 
         // Update when closed -> no-op
         previewFromTop.IsCodePreviewOpen.Should().BeFalse();
@@ -321,6 +325,153 @@ public class DesktopTests
         if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime lt)
         {
             foreach (var w in lt.Windows.ToList()) w.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void FormPreviewWindow_And_DesktopPreviewWindowService_ShouldSimulateMultiFormNavigation()
+    {
+        var navToDetail = new NavigationActionDefinition(NavigationMode.Navigate, "DetailView");
+        var navShowWin = new NavigationActionDefinition(NavigationMode.ShowWindow, "DetailView");
+        var navShowDlg = new NavigationActionDefinition(NavigationMode.ShowDialog, "DetailView");
+        var navMissing = new NavigationActionDefinition(NavigationMode.Navigate, "NonExistentView");
+        var navBack = new NavigationActionDefinition(NavigationMode.GoBack);
+
+        var mainDoc = FormDocument.CreateDefault("MainFormView") with
+        {
+            Title = "Main",
+            RootNode = new AstNode
+            {
+                Id = "r1",
+                Type = ControlType.Canvas,
+                Children =
+                [
+                    new AstNode { Id = "b1", Type = ControlType.Button, Content = "Nav", Events = [new("Click", "NavCmd", Navigation: navToDetail)] },
+                    new AstNode { Id = "b2", Type = ControlType.Button, Content = "Win", Events = [new("Click", "WinCmd", Navigation: navShowWin)] },
+                    new AstNode { Id = "b3", Type = ControlType.Button, Content = "Dlg", Events = [new("Click", "DlgCmd", Navigation: navShowDlg)] },
+                    new AstNode { Id = "b4", Type = ControlType.Button, Content = "Miss", Events = [new("Click", "MissCmd", Navigation: navMissing)] }
+                ]
+            }
+        };
+        var detailDoc = FormDocument.CreateDefault("DetailView") with
+        {
+            Title = "Detail",
+            RootNode = new AstNode
+            {
+                Id = "r2",
+                Type = ControlType.Canvas,
+                Children =
+                [
+                    new AstNode { Id = "bb", Type = ControlType.Button, Content = "Back", Events = [new("Click", "BackCmd", Navigation: navBack)] }
+                ]
+            }
+        };
+
+        var project = new FormProjectDefinition
+        {
+            ProjectName = "PreviewApp",
+            InitialFormName = "MainFormView",
+            Documents = [mainDoc, detailDoc]
+        };
+
+        var dialogCalls = 0;
+        var win = new FormPreviewWindow
+        {
+            TestShowDialogAsync = child =>
+            {
+                dialogCalls++;
+                child.Close();
+                return Task.CompletedTask;
+            }
+        };
+        win.Show();
+        try
+        {
+            win.LoadProject(project);
+            win.Title.Should().Contain("MainFormView");
+            var navBar = win.FindControl<Border>("PreviewNavBar");
+            navBar.Should().NotBeNull();
+            navBar!.IsVisible.Should().BeTrue();
+
+            var canvas = (Canvas)win.PreviewScrollViewer.Content!;
+            var buttons = canvas.Children.OfType<Button>().ToList();
+
+            // Missing target is safe no-op
+            buttons[3].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            win.Title.Should().Contain("MainFormView");
+
+            // Navigate to DetailView
+            buttons[0].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            win.Title.Should().Contain("DetailView");
+
+            // GoBack via button inside DetailView
+            var detailCanvas = (Canvas)win.PreviewScrollViewer.Content!;
+            detailCanvas.Children.OfType<Button>().Single().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            win.Title.Should().Contain("MainFormView");
+
+            // Navigate again & GoBack via PreviewBackButton
+            ((Canvas)win.PreviewScrollViewer.Content!).Children.OfType<Button>().First().RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            win.Title.Should().Contain("DetailView");
+            win.FindControl<Button>("PreviewBackButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            win.Title.Should().Contain("MainFormView");
+
+            // ShowWindow & ShowDialog
+            ((Canvas)win.PreviewScrollViewer.Content!).Children.OfType<Button>().ElementAt(1).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            ((Canvas)win.PreviewScrollViewer.Content!).Children.OfType<Button>().ElementAt(2).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            dialogCalls.Should().Be(1);
+
+            win.ReloadProject(project);
+        }
+        finally
+        {
+            if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lt)
+            {
+                foreach (var w in lt.Windows.ToList()) w.Close();
+            }
+        }
+
+        // DesktopPreviewWindowService project overloads (with and without owner window)
+        var owner = new Window { Width = 300, Height = 200 };
+        owner.Show();
+        var serviceWithOwner = new DesktopPreviewWindowService(() => owner);
+        serviceWithOwner.OpenOrFocusFormPreview(project);
+        serviceWithOwner.IsFormPreviewOpen.Should().BeTrue();
+        serviceWithOwner.UpdateFormPreview(project);
+        owner.Close();
+
+        var service = new DesktopPreviewWindowService(() => (Window?)null);
+        service.UpdateFormPreview(project); // closed no-op
+        service.OpenOrFocusFormPreview(project);
+        service.IsFormPreviewOpen.Should().BeTrue();
+        service.UpdateFormPreview(project);
+        service.OpenOrFocusFormPreview(project);
+
+        // Edge branches: empty project, missing active doc on ReloadProject, missing TargetFormName
+        var emptyProj = new FormProjectDefinition { ProjectName = "Empty", Documents = [] };
+        var edgeWin = new FormPreviewWindow();
+        edgeWin.LoadProject(emptyProj);
+        edgeWin.ReloadProject(emptyProj);
+        edgeWin.LoadProject(project);
+        edgeWin.ReloadProject(project with { Documents = [detailDoc], InitialFormName = "DetailView" });
+        edgeWin.Title.Should().Contain("DetailView");
+        edgeWin.Close();
+
+        // MainWindow loading multi-form JSON file
+        var tmpFile = Path.Combine(Path.GetTempPath(), $"afg_mw_multi_{Guid.NewGuid():N}.afg.json");
+        try
+        {
+            File.WriteAllText(tmpFile, AfgSerializer.SerializeProject(project));
+            var mw = new MainWindow(tmpFile);
+            ((MainViewModel)mw.RootMainView.DataContext!).Project.Documents.Should().HaveCount(2);
+            mw.Close();
+        }
+        finally
+        {
+            if (File.Exists(tmpFile)) File.Delete(tmpFile);
+            if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lt)
+            {
+                foreach (var w in lt.Windows.ToList()) w.Close();
+            }
         }
     }
 }

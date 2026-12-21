@@ -27,8 +27,8 @@ public partial class MainWindow : Window
         if (!string.IsNullOrEmpty(initialDocumentPath) && File.Exists(initialDocumentPath))
         {
             var json = File.ReadAllText(initialDocumentPath);
-            var doc = AfgSerializer.DeserializeDocument(json);
-            viewModel.Canvas.LoadDocument(doc);
+            var project = AfgSerializer.DeserializeProject(json);
+            viewModel.LoadProject(project);
         }
     }
 }

@@ -377,6 +377,26 @@ public sealed partial class InspectorViewModel : ObservableObject
     public ObservableCollection<EventItemViewModel> Events { get; } = [];
     public ObservableCollection<EventItemViewModel> FormEvents { get; } = [];
     public ObservableCollection<ValidationError> ValidationErrors { get; } = [];
+    public ObservableCollection<string> AvailableFormNames { get; } = [];
+
+    public IReadOnlyList<NavigationMode> NavigationModeOptions { get; } =
+        Enum.GetValues<NavigationMode>();
+
+    public void UpdateAvailableFormNames(IEnumerable<string> formNames)
+    {
+        ArgumentNullException.ThrowIfNull(formNames);
+        var names = formNames.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (AvailableFormNames.SequenceEqual(names, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        AvailableFormNames.Clear();
+        foreach (var name in names)
+        {
+            AvailableFormNames.Add(name);
+        }
+    }
 
     public IReadOnlyList<CoreHorizontalAlignment> HorizontalAlignmentOptions { get; } =
         Enum.GetValues<CoreHorizontalAlignment>();

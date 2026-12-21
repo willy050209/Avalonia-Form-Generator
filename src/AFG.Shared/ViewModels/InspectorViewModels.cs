@@ -137,6 +137,25 @@ public sealed partial class EventItemViewModel : ObservableObject
     private bool _isAsync = true;
 
     [ObservableProperty]
+    private NavigationMode _navigationMode = NavigationMode.None;
+
+    [ObservableProperty]
+    private string? _navigationTargetFormName;
+
+    [ObservableProperty]
+    private string? _navigationParameterExpression;
+
+    public bool IsNavigationTargetVisible => NavigationMode is NavigationMode.Navigate or NavigationMode.ShowWindow or NavigationMode.ShowDialog;
+
+    public bool IsNavigationParameterVisible => IsNavigationTargetVisible;
+
+    partial void OnNavigationModeChanged(NavigationMode value)
+    {
+        OnPropertyChanged(nameof(IsNavigationTargetVisible));
+        OnPropertyChanged(nameof(IsNavigationParameterVisible));
+    }
+
+    [ObservableProperty]
     private IReadOnlyList<string> _availableEvents = ControlEventCatalog.GetSupportedEvents(ControlType.Button);
 
     public ObservableCollection<EventParameterItemViewModel> Parameters { get; } = [];
@@ -201,11 +220,26 @@ public sealed partial class EventItemViewModel : ObservableObject
         }
     }
 
-    public EventMappingDefinition ToDefinition() => new(
-        EventName: EventName.Trim(),
-        CommandProperty: CommandProperty.Trim(),
-        IsAsync: IsAsync,
-        Parameters: Parameters.Select(p => p.ToDefinition()).ToImmutableList());
+    public EventMappingDefinition ToDefinition()
+    {
+        var nav = NavigationMode == NavigationMode.None
+            ? null
+            : new NavigationActionDefinition(
+                NavigationMode,
+                NavigationMode == NavigationMode.GoBack || string.IsNullOrWhiteSpace(NavigationTargetFormName)
+                    ? null
+                    : NavigationTargetFormName.Trim(),
+                NavigationMode == NavigationMode.GoBack || string.IsNullOrWhiteSpace(NavigationParameterExpression)
+                    ? null
+                    : NavigationParameterExpression.Trim());
+
+        return new EventMappingDefinition(
+            EventName: EventName.Trim(),
+            CommandProperty: CommandProperty.Trim(),
+            IsAsync: IsAsync,
+            Parameters: Parameters.Select(p => p.ToDefinition()).ToImmutableList(),
+            Navigation: nav);
+    }
 
     public static EventItemViewModel FromDefinition(EventMappingDefinition def, ControlType controlType = ControlType.Button)
     {
@@ -214,6 +248,9 @@ public sealed partial class EventItemViewModel : ObservableObject
             EventName = def.EventName,
             CommandProperty = def.CommandProperty,
             IsAsync = def.IsAsync,
+            NavigationMode = def.Navigation?.Mode ?? NavigationMode.None,
+            NavigationTargetFormName = def.Navigation?.TargetFormName,
+            NavigationParameterExpression = def.Navigation?.ParameterExpression,
             AvailableEvents = ControlEventCatalog.GetSupportedEvents(controlType)
         };
 
@@ -245,6 +282,9 @@ public sealed partial class EventItemViewModel : ObservableObject
             EventName = def.EventName,
             CommandProperty = def.CommandProperty,
             IsAsync = def.IsAsync,
+            NavigationMode = def.Navigation?.Mode ?? NavigationMode.None,
+            NavigationTargetFormName = def.Navigation?.TargetFormName,
+            NavigationParameterExpression = def.Navigation?.ParameterExpression,
             AvailableEvents = ControlEventCatalog.GetSupportedFormEvents()
         };
 

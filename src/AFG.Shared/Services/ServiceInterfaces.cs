@@ -40,8 +40,10 @@ public interface IPreviewWindowService
 {
     void OpenOrFocusCodePreview(MainViewModel mainVm);
     void OpenOrFocusFormPreview(FormDocument document);
+    void OpenOrFocusFormPreview(FormProjectDefinition project) => OpenOrFocusFormPreview(project.Documents.FirstOrDefault(d => d.ViewClassName == project.InitialFormName) ?? project.Documents[0]);
     void UpdateCodePreview(string viewCode, string vmCode);
     void UpdateFormPreview(FormDocument document);
+    void UpdateFormPreview(FormProjectDefinition project) => UpdateFormPreview(project.Documents.FirstOrDefault(d => d.ViewClassName == project.InitialFormName) ?? project.Documents[0]);
     bool IsCodePreviewOpen { get; }
     bool IsFormPreviewOpen { get; }
 }
