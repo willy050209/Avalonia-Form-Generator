@@ -50,6 +50,56 @@ public static class AfgSerializer
     }
 
     /// <summary>
+    /// 將多表單專案定義序列化為 JSON 字串。
+    /// </summary>
+    /// <param name="project">要序列化的多表單專案定義。</param>
+    /// <returns>JSON 字串。</returns>
+    /// <exception cref="ArgumentNullException">當 project 為 null 時擲出。</exception>
+    public static string SerializeProject(FormProjectDefinition project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return JsonSerializer.Serialize(project, DefaultOptions);
+    }
+
+    /// <summary>
+    /// 從 JSON 字串反序列化為 FormProjectDefinition；若偵測為舊版單表單格式則自動包裝升級。
+    /// </summary>
+    /// <param name="json">JSON 字串。</param>
+    /// <returns>反序列化後的 FormProjectDefinition。</returns>
+    /// <exception cref="ArgumentNullException">當 json 為 null 時擲出。</exception>
+    /// <exception cref="JsonException">當 JSON 格式不合法時擲出。</exception>
+    public static FormProjectDefinition DeserializeProject(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+
+        using var jsonDoc = JsonDocument.Parse(json);
+        if (jsonDoc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("無法反序列化 FormProjectDefinition：JSON 根節點必須為物件。");
+        }
+
+        var isMultiForm = false;
+        foreach (var prop in jsonDoc.RootElement.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, "documents", StringComparison.OrdinalIgnoreCase) &&
+                prop.Value.ValueKind == JsonValueKind.Array)
+            {
+                isMultiForm = true;
+                break;
+            }
+        }
+
+        if (isMultiForm)
+        {
+            return JsonSerializer.Deserialize<FormProjectDefinition>(json, DefaultOptions)
+                ?? throw new JsonException("無法反序列化 FormProjectDefinition：結果為 null。");
+        }
+
+        var singleDoc = DeserializeDocument(json);
+        return FormProjectDefinition.FromSingleDocument(singleDoc);
+    }
+
+    /// <summary>
     /// 將單一 AstNode 序列化為 JSON 字串。
     /// </summary>
     public static string SerializeNode(AstNode node)

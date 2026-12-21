@@ -54,7 +54,18 @@ public sealed record EventParameterDefinition(
 }
 
 /// <summary>
-/// 表示 View 控制項事件至 ViewModel RelayCommand 的映射定義（支援多參數傳遞、同步/非同步與 CommandParameter）。
+/// 表示事件觸發時執行的表單導覽動作定義。
+/// </summary>
+/// <param name="Mode">導覽切換模式（預設為 None）。</param>
+/// <param name="TargetFormName">目標表單 View 類別名稱（GoBack 與 None 可為 null）。</param>
+/// <param name="ParameterExpression">選填的導覽參數運算式（屬性路徑或常數值）。</param>
+public sealed record NavigationActionDefinition(
+    NavigationMode Mode = NavigationMode.None,
+    string? TargetFormName = null,
+    string? ParameterExpression = null);
+
+/// <summary>
+/// 表示 View 控制項事件至 ViewModel RelayCommand 的映射定義（支援多參數傳遞、同步/非同步、CommandParameter 與表單導覽）。
 /// </summary>
 /// <param name="EventName">事件名稱（例如 Click, SelectionChanged, Tapped）。</param>
 /// <param name="CommandProperty">ViewModel 端 Command 屬性名稱（例如 SubmitCommand, DeleteItemCommand）。</param>
@@ -63,6 +74,7 @@ public sealed record EventParameterDefinition(
 /// <param name="ParameterType">單一參數之 C# 型別（向後相容欄位）。</param>
 /// <param name="IsConstantParameter">單一參數是否為靜態常數值（向後相容欄位）。</param>
 /// <param name="Parameters">多參數配置清單（若非 null 且有元素則優先採用）。</param>
+/// <param name="Navigation">選填的多表單導覽動作定義。</param>
 public sealed record EventMappingDefinition(
     string EventName,
     string CommandProperty,
@@ -70,9 +82,10 @@ public sealed record EventMappingDefinition(
     bool IsAsync = true,
     string? ParameterType = null,
     bool IsConstantParameter = false,
-    ImmutableList<EventParameterDefinition>? Parameters = null)
+    ImmutableList<EventParameterDefinition>? Parameters = null,
+    NavigationActionDefinition? Navigation = null)
 {
-    public EventMappingDefinition() : this(string.Empty, string.Empty, null, true, null, false, []) { }
+    public EventMappingDefinition() : this(string.Empty, string.Empty, null, true, null, false, [], null) { }
 
     /// <summary>
     /// 取得所有有效的參數定義清單（若 Parameters 為空且存在舊版單一參數設定，自動向後相容轉譯）。
@@ -104,7 +117,8 @@ public sealed record EventMappingDefinition(
             CommandParameterProperty != other.CommandParameterProperty ||
             IsAsync != other.IsAsync ||
             ParameterType != other.ParameterType ||
-            IsConstantParameter != other.IsConstantParameter)
+            IsConstantParameter != other.IsConstantParameter ||
+            !Equals(Navigation, other.Navigation))
         {
             return false;
         }
@@ -123,6 +137,7 @@ public sealed record EventMappingDefinition(
         hash.Add(IsAsync);
         hash.Add(ParameterType);
         hash.Add(IsConstantParameter);
+        hash.Add(Navigation);
         if (Parameters is not null)
         {
             foreach (var p in Parameters)

@@ -12,6 +12,92 @@ public static partial class AstValidator
     private static partial Regex CSharpIdentifierRegex();
 
     /// <summary>
+    /// 驗證整份多表單專案定義，包含唯一性、起始表單與跨表單導覽目標檢查。
+    /// </summary>
+    /// <param name="project">要驗證的多表單專案定義。</param>
+    /// <returns>包含所有錯誤的驗證結果。</returns>
+    /// <exception cref="ArgumentNullException">當 project 為 null 時擲出。</exception>
+    public static ValidationResult ValidateProject(FormProjectDefinition project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        var errors = new List<ValidationError>();
+        if (project.Documents.Count == 0)
+        {
+            errors.Add(new("AFG401", "多表單專案至少必須包含一張表單。"));
+            return new ValidationResult(errors.ToImmutableList());
+        }
+
+        var duplicateViews = project.Documents
+            .Where(d => !string.IsNullOrWhiteSpace(d.ViewClassName))
+            .GroupBy(d => d.ViewClassName, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1);
+        foreach (var group in duplicateViews)
+        {
+            errors.Add(new("AFG402", $"發現重複的表單 View 類別名稱: '{group.Key}'。"));
+        }
+
+        var duplicateViewModels = project.Documents
+            .Where(d => !string.IsNullOrWhiteSpace(d.ViewModelClassName))
+            .GroupBy(d => d.ViewModelClassName, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1);
+        foreach (var group in duplicateViewModels)
+        {
+            errors.Add(new("AFG403", $"發現重複的 ViewModel 類別名稱: '{group.Key}'。"));
+        }
+
+        var validFormNames = project.Documents
+            .Select(d => d.ViewClassName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (string.IsNullOrWhiteSpace(project.InitialFormName) || !validFormNames.Contains(project.InitialFormName))
+        {
+            errors.Add(new("AFG404", $"起始表單 '{project.InitialFormName}' 不存在於專案表單清單中。"));
+        }
+
+        foreach (var doc in project.Documents)
+        {
+            errors.AddRange(ValidateDocument(doc).Items);
+
+            foreach (var evt in doc.Events)
+            {
+                ValidateNavigationTarget(evt, null, validFormNames, errors);
+            }
+
+            foreach (var node in AstTreeOperations.Flatten(doc.RootNode))
+            {
+                foreach (var evt in node.Events)
+                {
+                    ValidateNavigationTarget(evt, node.Id, validFormNames, errors);
+                }
+            }
+        }
+
+        return new ValidationResult(errors.ToImmutableList());
+    }
+
+    private static void ValidateNavigationTarget(
+        EventMappingDefinition evt,
+        string? nodeId,
+        HashSet<string> validFormNames,
+        List<ValidationError> errors)
+    {
+        if (evt.Navigation is not { Mode: not NavigationMode.None and not NavigationMode.GoBack } nav)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(nav.TargetFormName) || !validFormNames.Contains(nav.TargetFormName))
+        {
+            errors.Add(new(
+                "AFG405",
+                $"導覽動作 '{nav.Mode}' 的目標表單 '{nav.TargetFormName}' 不存在於專案中。",
+                nodeId));
+        }
+    }
+
+    /// <summary>
     /// 驗證整份 FormDocument 結構與設定。
     /// </summary>
     /// <param name="document">要驗證的表單文件。</param>
