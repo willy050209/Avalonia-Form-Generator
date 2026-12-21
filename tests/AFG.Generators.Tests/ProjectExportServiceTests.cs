@@ -187,7 +187,7 @@ public sealed class ProjectExportServiceTests
     public async Task ExportToFolderAsync_ShouldCreateDirectoriesAndWriteFiles()
     {
         // Arrange
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_TestExport_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_TestExport_" + Guid.NewGuid().ToString("N"));
         var doc = FormDocument.CreateDefault() with
         {
             InjectedServices = [new ServiceDependencyDefinition { InterfaceName = "IGreetingService", ImplementationName = "GreetingService" }]
@@ -234,8 +234,8 @@ public sealed class ProjectExportServiceTests
     public async Task ExportToFolderAsync_WithMediaPlayerRelativeAsset_ShouldCopyAssetAndGenerateAvaresUri()
     {
         // Arrange
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_MediaExport_" + Guid.NewGuid().ToString("N"));
-        var dummyMediaFile = Path.Combine(Path.GetTempPath(), "sample_intro_" + Guid.NewGuid().ToString("N") + ".mp4");
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_MediaExport_" + Guid.NewGuid().ToString("N"));
+        var dummyMediaFile = Path.Combine(TestTempPathHelper.GetTempPath(), "sample_intro_" + Guid.NewGuid().ToString("N") + ".mp4");
         await File.WriteAllTextAsync(dummyMediaFile, "dummy media content");
 
         var doc = FormDocument.CreateDefault() with
@@ -290,7 +290,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportedProject_ShouldCompileDirectlyWithDotnetCli()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_BuildVerification_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_BuildVerification_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "CustomerFormView",
@@ -399,7 +399,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportedProject_WithDialogComponents_ShouldCompileDirectlyWithDotnetCli()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_DialogBuildVerification_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_DialogBuildVerification_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "EditorFormView",
@@ -531,7 +531,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportedProject_WithDebugConsole_ShouldCompileDirectlyWithDotnetCli()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_DebugConsoleBuild_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_DebugConsoleBuild_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "LogViewerFormView",
@@ -625,7 +625,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportedProject_WithComplexDataAndEventBindings_ShouldCompileAndMatchMvvmPattern()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_ComplexBindingsTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_ComplexBindingsTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "ComplexFormView",
@@ -716,7 +716,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportedProject_FromMainFormViewWithIsEnabledBinding_ShouldCompileSuccessfully()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_UserJsonTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_UserJsonTest_" + Guid.NewGuid().ToString("N"));
         var userJsonPath = @"D:\Downloads\AFG\MainFormView.afg.json";
 
         FormDocument doc;
@@ -786,7 +786,7 @@ public sealed class ProjectExportServiceTests
     public async Task ExportToFolderAsync_WithNonVisualComponents_ShouldBuildSuccessfully()
     {
         // Arrange
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_NonVisual_Test_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_NonVisual_Test_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "DeviceControlView",
@@ -930,7 +930,7 @@ public sealed class ProjectExportServiceTests
     public async Task ExportMultiFormToFolderAsync_WhenGivenValidDirectory_ShouldExportWithoutPathEscape()
     {
         // Arrange
-        var tempDir = Path.Combine(Path.GetTempPath(), "AFG_Test_Export_" + Guid.NewGuid().ToString("N"));
+        var tempDir = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_Test_Export_" + Guid.NewGuid().ToString("N"));
         try
         {
             var doc = new FormDocument
@@ -961,8 +961,8 @@ public sealed class ProjectExportServiceTests
     public async Task ExportToFolderAsync_WithPictureBoxAssetsAndInitBitmap_ShouldCopyAssetsAndBuildSuccessfully()
     {
         // Arrange
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_PicTest_" + Guid.NewGuid().ToString("N"));
-        var dummyImageDir = Path.Combine(Path.GetTempPath(), "AFG_PicSource_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_PicTest_" + Guid.NewGuid().ToString("N"));
+        var dummyImageDir = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_PicSource_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dummyImageDir);
         var dummyImagePath = Path.Combine(dummyImageDir, "sample_logo.png");
         // Write minimal dummy binary/bytes
@@ -1103,7 +1103,7 @@ public sealed class ProjectExportServiceTests
     public async Task ExportToFolderAsync_WithMediaPlayerAndFormEvents_ShouldBuildSuccessfully()
     {
         // Arrange
-        var tempFolder = Path.Combine(Path.GetTempPath(), $"AFG_MediaPlayer_Test_{Guid.NewGuid():N}");
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), $"AFG_MediaPlayer_Test_{Guid.NewGuid():N}");
         var doc = new FormDocument
         {
             ProjectName = "MediaPlayerApp",
@@ -1194,7 +1194,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportedProject_WithCodeBehindArchitectureMode_ShouldCompileSuccessfully()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_CodeBehindExportTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_CodeBehindExportTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "CodeBehindMainView",
@@ -1267,7 +1267,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportedProject_WithCodeBehindMode_AndNonVisualComponents_ShouldCompileSuccessfully()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_CodeBehindNonVisual_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_CodeBehindNonVisual_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "DeviceControlView",
@@ -1381,7 +1381,7 @@ public sealed class ProjectExportServiceTests
     public async Task ExportToFolderAsync_WithBorderAndBoxShadow_ShouldBuildSuccessfully()
     {
         // Arrange
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_BorderShadow_Test_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_BorderShadow_Test_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             Title = "邊框與陰影卡片測試",
@@ -1476,7 +1476,7 @@ public sealed class ProjectExportServiceTests
             return;
         }
 
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_AndroidBuildTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_AndroidBuildTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "MobileOrderView",
@@ -1713,7 +1713,7 @@ public sealed class ProjectExportServiceTests
             return;
         }
 
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_FSAndroidBuildTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_FSAndroidBuildTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "FSOrderView",
@@ -1777,7 +1777,7 @@ public sealed class ProjectExportServiceTests
             return;
         }
 
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_VBAndroidBuildTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_VBAndroidBuildTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "VBOrderView",
@@ -1836,7 +1836,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportedProject_FSharp_ShouldCompileDirectlyWithDotnetCli()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_FSBuildTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_FSBuildTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "FSCustomerView",
@@ -1931,7 +1931,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportedProject_VisualBasic_ShouldCompileDirectlyWithDotnetCli()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_VBBuildTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_VBBuildTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "VBCustomerView",
@@ -2026,7 +2026,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportProject_CSharp_WithCrossLanguageLogicServices_ShouldGenerateDedicatedProjectsAndBuildSuccessfully()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_CSMultiLogicTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_CSMultiLogicTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "MultiLogicView",
@@ -2130,7 +2130,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportProject_FSharp_WithCrossLanguageLogicServices_ShouldGenerateDedicatedProjectsAndBuildSuccessfully()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_FSMultiLogicTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_FSMultiLogicTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "FSMultiLogicView",
@@ -2208,7 +2208,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportProject_VisualBasic_WithCrossLanguageLogicServices_ShouldGenerateDedicatedProjectsAndBuildSuccessfully()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_VBMultiLogicTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_VBMultiLogicTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "VBMultiLogicView",
@@ -2314,7 +2314,7 @@ public sealed class ProjectExportServiceTests
     /// </summary>
     private static bool CanBuildAndroidProject()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), "AFG_AndroidProbe_" + Guid.NewGuid().ToString("N"));
+        var tempDir = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_AndroidProbe_" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(tempDir);
@@ -2457,7 +2457,7 @@ public sealed class ProjectExportServiceTests
     [Fact]
     public async Task ExportProject_WithLogicFunctionAstNodes_ShouldMergeAndGenerateFilesAndBuildSuccessfully()
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_LogicNodeExportTest_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_LogicNodeExportTest_" + Guid.NewGuid().ToString("N"));
         var doc = new FormDocument
         {
             ViewClassName = "LogicNodeView",
@@ -2687,7 +2687,7 @@ public sealed class ProjectExportServiceTests
         TargetLanguage language,
         string projExt)
     {
-        var tempFolder = Path.Combine(Path.GetTempPath(), "AFG_HwServices_" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(TestTempPathHelper.GetTempPath(), "AFG_HwServices_" + Guid.NewGuid().ToString("N"));
         try
         {
             var doc = new FormDocument

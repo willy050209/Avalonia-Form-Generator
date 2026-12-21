@@ -293,7 +293,7 @@ public sealed class MultiFormNavigationGeneratorTests
     {
         var project = BuildTwoFormProject(lang, arch);
         var exportService = new ProjectExportService();
-        var tempDir = Path.Combine(Path.GetTempPath(), $"AFG_MultiForm_{lang}_{arch}_{Guid.NewGuid():N}");
+        var tempDir = Path.Combine(TestTempPathHelper.GetTempPath(), $"AFG_MultiForm_{lang}_{arch}_{Guid.NewGuid():N}");
 
         try
         {

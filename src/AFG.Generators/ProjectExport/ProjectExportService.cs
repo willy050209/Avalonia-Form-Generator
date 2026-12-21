@@ -1364,6 +1364,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             <ProjectReference Include="../{sharedProjectName}/{sharedProjectName}.csproj" />
             <PackageReference Include="Avalonia.Desktop" Version="{PackageVersions.Avalonia}" />
             <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
+            <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="{PackageVersions.MicrosoftExtensionsDependencyInjection}" />
           </ItemGroup>
         </Project>
         """;
@@ -2547,6 +2548,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             <PackageReference Include="Avalonia.Desktop" Version="{PackageVersions.Avalonia}" />
             <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
             <PackageReference Include="Avalonia.Diagnostics" Version="{PackageVersions.Avalonia}" />
+            <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="{PackageVersions.MicrosoftExtensionsDependencyInjection}" />
           </ItemGroup>
 
           <ItemGroup>
@@ -3840,6 +3842,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             <PackageReference Include="Avalonia.Desktop" Version="{PackageVersions.Avalonia}" />
             <PackageReference Include="Avalonia.Fonts.Inter" Version="{PackageVersions.Avalonia}" />
             <PackageReference Include="Avalonia.Diagnostics" Version="{PackageVersions.Avalonia}" />
+            <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="{PackageVersions.MicrosoftExtensionsDependencyInjection}" />
           </ItemGroup>
         </Project>
         """;
