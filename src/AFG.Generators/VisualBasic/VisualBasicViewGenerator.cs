@@ -135,7 +135,7 @@ public sealed class VisualBasicViewGenerator : ICodeGenerator
 
         sb.AppendLine();
 
-        var codeBehindStubs = new List<(string Name, string ArgsType)>();
+        var codeBehindStubs = new List<(string Name, string ArgsType, bool IsAsync, NavigationActionDefinition? Navigation)>();
         var rootVarName = "rootControl";
         RenderNode(sb, document.RootNode, rootVarName, "            ", document.RootNamespace, document.ArchitectureMode, fieldMap, codeBehindStubs, parentNode: null, isRoot: true);
 
@@ -155,7 +155,7 @@ public sealed class VisualBasicViewGenerator : ICodeGenerator
                     var handlerName = $"{document.ViewClassName}_{evtName}";
                     var argsType = GetVbFormEventArgsType(evtName);
                     sb.AppendLine($"            AddHandler Me.{evtName}, AddressOf {handlerName}");
-                    codeBehindStubs.Add((handlerName, argsType));
+                    codeBehindStubs.Add((handlerName, argsType, evt.IsAsync, evt.Navigation));
                 }
                 else if (!string.IsNullOrWhiteSpace(evt.CommandProperty))
                 {
@@ -184,7 +184,7 @@ public sealed class VisualBasicViewGenerator : ICodeGenerator
                         : $"On{rawPrefix}_{evtName}";
                     var argsType = GetVbEventArgsType(evtName, comp.Type);
                     sb.AppendLine($"            AddHandler {nvField}.{evtName}, AddressOf {handlerName}");
-                    codeBehindStubs.Add((handlerName, argsType));
+                    codeBehindStubs.Add((handlerName, argsType, evt.IsAsync, evt.Navigation));
                 }
             }
         }
@@ -196,11 +196,43 @@ public sealed class VisualBasicViewGenerator : ICodeGenerator
         {
             sb.AppendLine();
             sb.AppendLine("        ' Code-Behind 事件處理器");
-            foreach (var (handlerName, argsType) in codeBehindStubs.DistinctBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var (handlerName, argsType, isAsync, navigation) in codeBehindStubs.DistinctBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
             {
-                sb.AppendLine($"        Private Sub {handlerName}(sender As Object, e As {argsType})");
-                sb.AppendLine("            ' TODO: 實作事件處理邏輯");
-                sb.AppendLine("        End Sub");
+                if (navigation is { Mode: not NavigationMode.None } nav)
+                {
+                    var target = CSharpSyntaxSanitizer.SanitizeIdentifier(nav.TargetFormName ?? "MainFormView");
+                    var paramArg = IsLiteralExpression(nav.ParameterExpression) ? nav.ParameterExpression!.Trim() : string.Empty;
+                    var asyncMod = isAsync && nav.Mode == NavigationMode.ShowDialog ? "Async " : "";
+                    sb.AppendLine($"        Private {asyncMod}Sub {handlerName}(sender As Object, e As {argsType})");
+                    sb.AppendLine("            Dim nav = If(App.Services IsNot Nothing, TryCast(App.Services.GetService(GetType(INavigationService)), INavigationService), Nothing)");
+                    sb.AppendLine("            If nav IsNot Nothing Then");
+                    switch (nav.Mode)
+                    {
+                        case NavigationMode.Navigate:
+                            sb.AppendLine($"                nav.NavigateTo(Of {target})({paramArg})");
+                            break;
+                        case NavigationMode.GoBack:
+                            sb.AppendLine("                nav.GoBack()");
+                            break;
+                        case NavigationMode.ShowWindow:
+                            sb.AppendLine($"                nav.ShowWindow(Of {target})({paramArg})");
+                            break;
+                        case NavigationMode.ShowDialog:
+                            if (isAsync)
+                                sb.AppendLine($"                Await nav.ShowDialogAsync(Of {target})({paramArg})");
+                            else
+                                sb.AppendLine($"                Dim ignoredTask = nav.ShowDialogAsync(Of {target})({paramArg})");
+                            break;
+                    }
+                    sb.AppendLine("            End If");
+                    sb.AppendLine("        End Sub");
+                }
+                else
+                {
+                    sb.AppendLine($"        Private Sub {handlerName}(sender As Object, e As {argsType})");
+                    sb.AppendLine("            ' TODO: 實作事件處理邏輯");
+                    sb.AppendLine("        End Sub");
+                }
             }
         }
 
@@ -211,6 +243,15 @@ public sealed class VisualBasicViewGenerator : ICodeGenerator
             $"{document.ViewClassName}.vb",
             sb.ToString().TrimEnd() + Environment.NewLine,
             SourceFileType.View);
+    }
+
+    private static bool IsLiteralExpression(string? expr)
+    {
+        if (string.IsNullOrWhiteSpace(expr)) return false;
+        var t = expr.Trim();
+        return (t.StartsWith('"') && t.EndsWith('"'))
+            || t is "true" or "false" or "null"
+            || double.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out _);
     }
 
     private static Dictionary<string, string> CollectFieldNames(AstNode rootNode)
@@ -252,7 +293,7 @@ public sealed class VisualBasicViewGenerator : ICodeGenerator
         string rootNamespace,
         ArchitectureMode architectureMode,
         IReadOnlyDictionary<string, string> fieldMap,
-        List<(string Name, string ArgsType)> codeBehindStubs,
+        List<(string Name, string ArgsType, bool IsAsync, NavigationActionDefinition? Navigation)> codeBehindStubs,
         AstNode? parentNode,
         bool isRoot = false)
     {
@@ -505,7 +546,7 @@ public sealed class VisualBasicViewGenerator : ICodeGenerator
                     : $"On{nodePrefix}_{evtName}";
                 var argsType = GetVbEventArgsType(evtName, node.Type);
                 sb.AppendLine($"{indent}AddHandler {varName}.{evtName}, AddressOf {handlerName}");
-                codeBehindStubs.Add((handlerName, argsType));
+                codeBehindStubs.Add((handlerName, argsType, evt.IsAsync, evt.Navigation));
             }
             else if (!string.IsNullOrWhiteSpace(evt.CommandProperty))
             {

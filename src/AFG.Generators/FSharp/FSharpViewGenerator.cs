@@ -133,7 +133,7 @@ public sealed class FSharpViewGenerator : ICodeGenerator
 
         sb.AppendLine();
 
-        var codeBehindStubs = new List<(string Name, string ArgsType)>();
+        var codeBehindStubs = new List<(string Name, string ArgsType, NavigationActionDefinition? Navigation)>();
         var rootVarName = "rootControl";
         RenderNode(sb, document.RootNode, rootVarName, "        ", document.RootNamespace, document.ArchitectureMode, fieldMap, codeBehindStubs, parentNode: null, isRoot: true);
 
@@ -152,7 +152,7 @@ public sealed class FSharpViewGenerator : ICodeGenerator
                 {
                     var handlerName = $"{document.ViewClassName}_{evtName}";
                     sb.AppendLine($"        this.{evtName}.Add(fun e -> this.{handlerName}(this, e))");
-                    codeBehindStubs.Add((handlerName, "EventArgs"));
+                    codeBehindStubs.Add((handlerName, "EventArgs", evt.Navigation));
                 }
                 else if (!string.IsNullOrWhiteSpace(evt.CommandProperty))
                 {
@@ -181,7 +181,7 @@ public sealed class FSharpViewGenerator : ICodeGenerator
                         : $"On{rawPrefix}_{evtName}";
                     var argsType = GetFSharpEventArgsType(evtName, comp.Type);
                     sb.AppendLine($"        {nvField}.{evtName}.Add(fun e -> this.{handlerName}({nvField}, e))");
-                    codeBehindStubs.Add((handlerName, argsType));
+                    codeBehindStubs.Add((handlerName, argsType, evt.Navigation));
                 }
             }
         }
@@ -192,10 +192,37 @@ public sealed class FSharpViewGenerator : ICodeGenerator
         if (isCodeBehindMode && codeBehindStubs.Count > 0)
         {
             sb.AppendLine("    // Code-Behind 事件處理器");
-            foreach (var (handlerName, argsType) in codeBehindStubs.DistinctBy(x => x.Name))
+            foreach (var (handlerName, argsType, navigation) in codeBehindStubs.DistinctBy(x => x.Name))
             {
                 sb.AppendLine($"    member private this.{handlerName}(sender: obj, e: {argsType}) =");
-                sb.AppendLine("        ()");
+                if (navigation is { Mode: not NavigationMode.None } nav)
+                {
+                    var target = CSharpSyntaxSanitizer.SanitizeIdentifier(nav.TargetFormName ?? "MainFormView");
+                    var paramExpr = IsLiteralExpression(nav.ParameterExpression) ? $"box ({nav.ParameterExpression!.Trim()})" : "Unchecked.defaultof<obj>";
+                    sb.AppendLine("        if not (isNull ServiceHost.Services) then");
+                    sb.AppendLine("            match ServiceHost.Services.GetService(typeof<INavigationService>) with");
+                    sb.AppendLine("            | :? INavigationService as nav ->");
+                    switch (nav.Mode)
+                    {
+                        case NavigationMode.Navigate:
+                            sb.AppendLine($"                nav.NavigateTo(\"{target}\", {paramExpr})");
+                            break;
+                        case NavigationMode.GoBack:
+                            sb.AppendLine("                nav.GoBack()");
+                            break;
+                        case NavigationMode.ShowWindow:
+                            sb.AppendLine($"                nav.ShowWindow(\"{target}\", {paramExpr})");
+                            break;
+                        case NavigationMode.ShowDialog:
+                            sb.AppendLine($"                nav.ShowDialogAsync(\"{target}\", {paramExpr}) |> ignore");
+                            break;
+                    }
+                    sb.AppendLine("            | _ -> ()");
+                }
+                else
+                {
+                    sb.AppendLine("        ()");
+                }
                 sb.AppendLine();
             }
         }
@@ -204,6 +231,15 @@ public sealed class FSharpViewGenerator : ICodeGenerator
             $"{document.ViewClassName}.fs",
             sb.ToString().TrimEnd() + Environment.NewLine,
             SourceFileType.View);
+    }
+
+    private static bool IsLiteralExpression(string? expr)
+    {
+        if (string.IsNullOrWhiteSpace(expr)) return false;
+        var t = expr.Trim();
+        return (t.StartsWith('"') && t.EndsWith('"'))
+            || t is "true" or "false" or "null"
+            || double.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out _);
     }
 
     private static Dictionary<string, string> CollectFieldNames(AstNode rootNode)
@@ -245,7 +281,7 @@ public sealed class FSharpViewGenerator : ICodeGenerator
         string rootNamespace,
         ArchitectureMode architectureMode,
         IReadOnlyDictionary<string, string> fieldMap,
-        List<(string Name, string ArgsType)> codeBehindStubs,
+        List<(string Name, string ArgsType, NavigationActionDefinition? Navigation)> codeBehindStubs,
         AstNode? parentNode,
         bool isRoot = false)
     {
@@ -492,7 +528,7 @@ public sealed class FSharpViewGenerator : ICodeGenerator
                     : $"On{nodePrefix}_{evtName}";
                 var argsType = GetFSharpEventArgsType(evtName, node.Type);
                 sb.AppendLine($"{indent}{varName}.{evtName}.Add(fun e -> this.{handlerName}({varName}, e))");
-                codeBehindStubs.Add((handlerName, argsType));
+                codeBehindStubs.Add((handlerName, argsType, evt.Navigation));
             }
             else if (!string.IsNullOrWhiteSpace(evt.CommandProperty))
             {

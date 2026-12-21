@@ -294,6 +294,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         public partial class App : Application
         {
             public static IServiceProvider Services { get; private set; } = null!;
+            public static Action<IServiceCollection>? ConfigurePlatformServices { get; set; }
             private static Window? s_mainWindow;
             private static ISingleViewApplicationLifetime? s_singleViewLifetime;
 
@@ -351,6 +352,19 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                 }
             }
 
+            public static Control? GetActiveView()
+            {
+                if (s_mainWindow?.Content is Control mainContent)
+                {
+                    return mainContent;
+                }
+                if (s_singleViewLifetime?.MainView is ScrollViewer sv && sv.Content is Control inner)
+                {
+                    return inner;
+                }
+                return s_singleViewLifetime?.MainView;
+            }
+
             private static Control WrapForMobileViewport(Control view)
             {
                 if (view is ScrollViewer) return view;
@@ -406,8 +420,13 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
 
         {{serviceRegistrations}}
                 // 註冊導航服務 (NavigationService) 與對話方塊服務 (DialogService)
-                services.AddSingleton<INavigationService, NavigationService>();
+                var viewRegistry = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase)
+                {
+        {{string.Join(",\n", project.Documents.Select(d => $"            [\"{d.ViewClassName}\"] = typeof({d.ViewClassName})"))}}
+                };
+                services.AddSingleton<INavigationService>(sp => new NavigationService(sp, viewRegistry, sp.GetService<IWindowNavigationService>()));
                 services.AddSingleton<IDialogService, DialogService>();
+                ConfigurePlatformServices?.Invoke(services);
 
         {{viewRegistrations.ToString().TrimEnd()}}
             }
@@ -525,12 +544,36 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         namespace {{project.RootNamespace}}.Services;
 
         /// <summary>
-        /// 提供多表單與頁面間切換導航的統一介面。
+        /// 可接收表單導覽參數通知的 ViewModel 介面。
+        /// </summary>
+        public interface INavigationAware
+        {
+            void OnNavigatedTo(object? parameter);
+        }
+
+        /// <summary>
+        /// 桌面端獨立視窗與對話框導覽服務介面（行動端未註冊時會自動降級為 NavigateTo）。
+        /// </summary>
+        public interface IWindowNavigationService
+        {
+            void ShowWindow(Control view, string title, object? parameter = null);
+            Task ShowDialogAsync(Control view, string title, object? parameter = null);
+        }
+
+        /// <summary>
+        /// 提供多表單與頁面間切換、返回堆疊、傳參與獨立視窗導航的統一介面。
         /// </summary>
         public interface INavigationService
         {
-            void NavigateTo<TView>() where TView : Control;
-            void NavigateTo(Type viewType);
+            bool CanGoBack { get; }
+            void NavigateTo<TView>(object? parameter = null) where TView : Control;
+            void NavigateTo(Type viewType, object? parameter = null);
+            void NavigateTo(string formName, object? parameter = null);
+            void GoBack();
+            void ShowWindow<TView>(object? parameter = null) where TView : Control;
+            void ShowWindow(string formName, object? parameter = null);
+            Task ShowDialogAsync<TView>(object? parameter = null) where TView : Control;
+            Task ShowDialogAsync(string formName, object? parameter = null);
         }
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Services", "INavigationService.cs"), inavCs, SourceFileType.ProjectFile));
@@ -542,17 +585,103 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         namespace {{project.RootNamespace}}.Services;
 
         /// <summary>
-        /// 透過 DI 容器與 App 宿主進行視圖切換的導航服務實作。
+        /// 透過 DI 容器、歷史堆疊與 App 宿主進行視圖切換的導航服務實作。
         /// </summary>
-        public sealed class NavigationService(IServiceProvider serviceProvider) : INavigationService
+        public sealed class NavigationService(
+            IServiceProvider serviceProvider,
+            IReadOnlyDictionary<string, Type>? viewRegistry = null,
+            IWindowNavigationService? windowNavigationService = null) : INavigationService
         {
-            public void NavigateTo<TView>() where TView : Control => NavigateTo(typeof(TView));
+            private readonly Stack<Control> _history = new();
 
-            public void NavigateTo(Type viewType)
+            public bool CanGoBack => _history.Count > 0;
+
+            public void NavigateTo<TView>(object? parameter = null) where TView : Control =>
+                NavigateTo(typeof(TView), parameter);
+
+            public void NavigateTo(Type viewType, object? parameter = null)
             {
                 ArgumentNullException.ThrowIfNull(viewType);
+                var current = App.GetActiveView();
+                if (current is not null)
+                {
+                    _history.Push(current);
+                }
                 var view = (Control)serviceProvider.GetRequiredService(viewType);
+                NotifyNavigated(view, parameter);
                 App.SetActiveView(view);
+            }
+
+            public void NavigateTo(string formName, object? parameter = null)
+            {
+                if (viewRegistry is not null && viewRegistry.TryGetValue(formName, out var viewType))
+                {
+                    NavigateTo(viewType, parameter);
+                }
+            }
+
+            public void GoBack()
+            {
+                if (_history.Count > 0)
+                {
+                    var previous = _history.Pop();
+                    App.SetActiveView(previous);
+                }
+            }
+
+            public void ShowWindow<TView>(object? parameter = null) where TView : Control =>
+                ShowWindowCore(typeof(TView), typeof(TView).Name, parameter);
+
+            public void ShowWindow(string formName, object? parameter = null)
+            {
+                if (viewRegistry is not null && viewRegistry.TryGetValue(formName, out var viewType))
+                {
+                    ShowWindowCore(viewType, formName, parameter);
+                }
+            }
+
+            public Task ShowDialogAsync<TView>(object? parameter = null) where TView : Control =>
+                ShowDialogCoreAsync(typeof(TView), typeof(TView).Name, parameter);
+
+            public Task ShowDialogAsync(string formName, object? parameter = null)
+            {
+                if (viewRegistry is not null && viewRegistry.TryGetValue(formName, out var viewType))
+                {
+                    return ShowDialogCoreAsync(viewType, formName, parameter);
+                }
+                return Task.CompletedTask;
+            }
+
+            private void ShowWindowCore(Type viewType, string title, object? parameter)
+            {
+                if (windowNavigationService is null)
+                {
+                    NavigateTo(viewType, parameter);
+                    return;
+                }
+                var view = (Control)serviceProvider.GetRequiredService(viewType);
+                NotifyNavigated(view, parameter);
+                windowNavigationService.ShowWindow(view, title, parameter);
+            }
+
+            private Task ShowDialogCoreAsync(Type viewType, string title, object? parameter)
+            {
+                if (windowNavigationService is null)
+                {
+                    NavigateTo(viewType, parameter);
+                    return Task.CompletedTask;
+                }
+                var view = (Control)serviceProvider.GetRequiredService(viewType);
+                NotifyNavigated(view, parameter);
+                return windowNavigationService.ShowDialogAsync(view, title, parameter);
+            }
+
+            private static void NotifyNavigated(Control view, object? parameter)
+            {
+                if (view.DataContext is INavigationAware aware)
+                {
+                    aware.OnNavigatedTo(parameter);
+                }
             }
         }
         """;
@@ -1248,9 +1377,67 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(desktopDir, "GlobalUsings.cs"), desktopGlobalUsingsCs, SourceFileType.ProjectFile));
 
+        var desktopWinNavCs = $$"""
+        // <auto-generated />
+        #nullable enable
+        using System.Threading.Tasks;
+        using Avalonia.Controls;
+        using {{project.RootNamespace}}.Services;
+
+        namespace {{project.RootNamespace}}.Desktop.Services;
+
+        /// <summary>
+        /// 桌面端獨立視窗與強制回應對話框導覽服務實作。
+        /// </summary>
+        public sealed class DesktopWindowNavigationService : IWindowNavigationService
+        {
+            public void ShowWindow(Control view, string title, object? parameter = null)
+            {
+                var window = new Window
+                {
+                    Title = title,
+                    Content = view,
+                    Width = 800,
+                    Height = 600,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner
+                };
+                var owner = App.GetMainWindow();
+                if (owner is not null)
+                    window.Show(owner);
+                else
+                    window.Show();
+            }
+
+            public Task ShowDialogAsync(Control view, string title, object? parameter = null)
+            {
+                var window = new Window
+                {
+                    Title = title,
+                    Content = view,
+                    Width = 800,
+                    Height = 600,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner
+                };
+                var owner = App.GetMainWindow();
+                if (owner is not null)
+                {
+                    return window.ShowDialog(owner);
+                }
+                var tcs = new TaskCompletionSource();
+                window.Closed += (_, _) => tcs.TrySetResult();
+                window.Show();
+                return tcs.Task;
+            }
+        }
+        """;
+        files.Add(new GeneratedSourceFile(Path.Combine(desktopDir, "Services", "DesktopWindowNavigationService.cs"), desktopWinNavCs, SourceFileType.ProjectFile));
+
         var desktopProgramCs = $$"""
         // <auto-generated />
         #nullable enable
+        using Microsoft.Extensions.DependencyInjection;
+        using {{project.RootNamespace}}.Desktop.Services;
+        using {{project.RootNamespace}}.Services;
 
         namespace {{project.RootNamespace}}.Desktop;
 
@@ -1260,11 +1447,15 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
             public static void Main(string[] args) =>
                 BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
 
-            public static AppBuilder BuildAvaloniaApp() =>
-                AppBuilder.Configure<App>()
+            public static AppBuilder BuildAvaloniaApp()
+            {
+                App.ConfigurePlatformServices = services =>
+                    services.AddSingleton<IWindowNavigationService, DesktopWindowNavigationService>();
+                return AppBuilder.Configure<App>()
                     .UsePlatformDetect()
                     .WithInterFont()
                     .LogToTrace();
+            }
         }
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(desktopDir, "Program.cs"), desktopProgramCs, SourceFileType.ProjectFile));
@@ -1943,11 +2134,26 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         namespace {project.RootNamespace}.Services
 
         open System
+        open System.Threading.Tasks
         open Avalonia.Controls
 
+        type INavigationAware =
+            abstract member OnNavigatedTo: parameter: obj -> unit
+
+        type IWindowNavigationService =
+            abstract member ShowWindow: view: Control * title: string * parameter: obj -> unit
+            abstract member ShowDialogAsync: view: Control * title: string * parameter: obj -> Task
+
         type INavigationService =
-            abstract member NavigateTo: Type -> unit
-            abstract member NavigateTo<'TView when 'TView :> Control> : unit -> unit
+            abstract member CanGoBack: bool
+            abstract member NavigateTo: viewType: Type * parameter: obj -> unit
+            abstract member NavigateTo: formName: string * parameter: obj -> unit
+            abstract member NavigateTo<'TView when 'TView :> Control> : parameter: obj -> unit
+            abstract member GoBack: unit -> unit
+            abstract member ShowWindow: formName: string * parameter: obj -> unit
+            abstract member ShowWindow<'TView when 'TView :> Control> : parameter: obj -> unit
+            abstract member ShowDialogAsync: formName: string * parameter: obj -> Task
+            abstract member ShowDialogAsync<'TView when 'TView :> Control> : parameter: obj -> Task
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "Services", "INavigationService.fs"), inavFs, SourceFileType.ProjectFile));
 
@@ -2156,6 +2362,7 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
 
             static member Services with get() = _services and private set(v) = _services <- v
             static member MainWindow with get() = _mainWindow and private set(v) = _mainWindow <- v
+            static member val ConfigurePlatformServices: Action<IServiceCollection> = null with get, set
 
             static member private WrapForMobileViewport(view: Control) : Control =
                 if view :? ScrollViewer then
@@ -2190,6 +2397,18 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                     _mainWindow.Content <- view
                 elif not (isNull _singleViewLifetime) then
                     _singleViewLifetime.MainView <- App.WrapForMobileViewport(view)
+
+            static member GetActiveView() : Control =
+                if not (isNull _mainWindow) && not (isNull _mainWindow.Content) then
+                    match _mainWindow.Content with
+                    | :? Control as c -> c
+                    | _ -> null
+                elif not (isNull _singleViewLifetime) then
+                    match _singleViewLifetime.MainView with
+                    | :? ScrollViewer as sv when (sv.Content :? Control) -> sv.Content :?> Control
+                    | c -> c
+                else
+                    null
 
             override this.Initialize() =
                 this.Styles.Add(FluentTheme()){dataGridStyleFs}
@@ -2226,21 +2445,87 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                 services.AddLogging(fun builder ->
                     builder.SetMinimumLevel(LogLevel.Debug) |> ignore
                     builder.AddProvider(new InMemoryLoggerProvider(logService)) |> ignore) |> ignore
-                services.AddSingleton<INavigationService, NavigationService>() |> ignore
+                let viewRegistry = System.Collections.Generic.Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase)
+                {string.Join("\n        ", project.Documents.Select(d => $"viewRegistry[\"{d.ViewClassName}\"] <- typeof<{d.ViewClassName}>"))}
+                services.AddSingleton<INavigationService>(fun sp ->
+                    NavigationService(sp, viewRegistry, sp.GetService<IWindowNavigationService>()) :> INavigationService) |> ignore
                 services.AddSingleton<IDialogService, DialogService>() |> ignore
+                if not (isNull App.ConfigurePlatformServices) then
+                    App.ConfigurePlatformServices.Invoke(services)
         {fsExtraServices.ToString().TrimEnd()}
         {fsharpLogicRegistrations.ToString().TrimEnd()}
         {fsharpRegistrations.ToString().TrimEnd()}
 
-        and NavigationService(serviceProvider: IServiceProvider) =
-            interface INavigationService with
-                member this.NavigateTo(viewType: Type) =
-                    ArgumentNullException.ThrowIfNull(viewType)
+        and NavigationService(serviceProvider: IServiceProvider, viewRegistry: System.Collections.Generic.IReadOnlyDictionary<string, Type>, windowNavigationService: IWindowNavigationService) =
+            let _history = System.Collections.Generic.Stack<Control>()
+            let notifyNavigated (view: Control) (parameter: obj) =
+                if not (isNull view) then
+                    match view.DataContext with
+                    | :? INavigationAware as aware -> aware.OnNavigatedTo(parameter)
+                    | _ -> ()
+            let showWindowCore (viewType: Type) (title: string) (parameter: obj) =
+                if isNull (box windowNavigationService) then
+                    let current = App.GetActiveView()
+                    if not (isNull current) then _history.Push(current)
                     let view = serviceProvider.GetRequiredService(viewType) :?> Control
+                    notifyNavigated view parameter
+                    App.SetActiveView(view)
+                else
+                    let view = serviceProvider.GetRequiredService(viewType) :?> Control
+                    notifyNavigated view parameter
+                    windowNavigationService.ShowWindow(view, title, parameter)
+            let showDialogCore (viewType: Type) (title: string) (parameter: obj) =
+                if isNull (box windowNavigationService) then
+                    let current = App.GetActiveView()
+                    if not (isNull current) then _history.Push(current)
+                    let view = serviceProvider.GetRequiredService(viewType) :?> Control
+                    notifyNavigated view parameter
+                    App.SetActiveView(view)
+                    System.Threading.Tasks.Task.CompletedTask
+                else
+                    let view = serviceProvider.GetRequiredService(viewType) :?> Control
+                    notifyNavigated view parameter
+                    windowNavigationService.ShowDialogAsync(view, title, parameter)
+
+            interface INavigationService with
+                member this.CanGoBack = _history.Count > 0
+
+                member this.NavigateTo(viewType: Type, parameter: obj) =
+                    ArgumentNullException.ThrowIfNull(viewType)
+                    let current = App.GetActiveView()
+                    if not (isNull current) then _history.Push(current)
+                    let view = serviceProvider.GetRequiredService(viewType) :?> Control
+                    notifyNavigated view parameter
                     App.SetActiveView(view)
 
-                member this.NavigateTo<'TView when 'TView :> Control>() =
-                    (this :> INavigationService).NavigateTo(typeof<'TView>)
+                member this.NavigateTo(formName: string, parameter: obj) =
+                    match viewRegistry.TryGetValue(formName) with
+                    | true, vt -> (this :> INavigationService).NavigateTo(vt, parameter)
+                    | _ -> ()
+
+                member this.NavigateTo<'TView when 'TView :> Control>(parameter: obj) =
+                    (this :> INavigationService).NavigateTo(typeof<'TView>, parameter)
+
+                member this.GoBack() =
+                    if _history.Count > 0 then
+                        let prev = _history.Pop()
+                        App.SetActiveView(prev)
+
+                member this.ShowWindow(formName: string, parameter: obj) =
+                    match viewRegistry.TryGetValue(formName) with
+                    | true, vt -> showWindowCore vt formName parameter
+                    | _ -> ()
+
+                member this.ShowWindow<'TView when 'TView :> Control>(parameter: obj) =
+                    showWindowCore typeof<'TView> typeof<'TView>.Name parameter
+
+                member this.ShowDialogAsync(formName: string, parameter: obj) =
+                    match viewRegistry.TryGetValue(formName) with
+                    | true, vt -> showDialogCore vt formName parameter
+                    | _ -> System.Threading.Tasks.Task.CompletedTask
+
+                member this.ShowDialogAsync<'TView when 'TView :> Control>(parameter: obj) =
+                    showDialogCore typeof<'TView> typeof<'TView>.Name parameter
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(sharedDir, "App.fs"), appFs, SourceFileType.ProjectFile));
 
@@ -2278,13 +2563,35 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         namespace {project.RootNamespace}.Desktop
 
         open System
+        open System.Threading.Tasks
         open Avalonia
+        open Avalonia.Controls
         open Avalonia.Fonts.Inter
+        open Microsoft.Extensions.DependencyInjection
         open {project.RootNamespace}
+        open {project.RootNamespace}.Services
+
+        type DesktopWindowNavigationService() =
+            interface IWindowNavigationService with
+                member _.ShowWindow(view: Control, title: string, _parameter: obj) =
+                    let window = Window(Title = title, Content = view, Width = 800.0, Height = 600.0, WindowStartupLocation = WindowStartupLocation.CenterOwner)
+                    if not (isNull App.MainWindow) then window.Show(App.MainWindow) else window.Show()
+
+                member _.ShowDialogAsync(view: Control, title: string, _parameter: obj) : Task =
+                    let window = Window(Title = title, Content = view, Width = 800.0, Height = 600.0, WindowStartupLocation = WindowStartupLocation.CenterOwner)
+                    if not (isNull App.MainWindow) then
+                        window.ShowDialog(App.MainWindow)
+                    else
+                        let tcs = TaskCompletionSource()
+                        window.Closed.Add(fun _ -> tcs.TrySetResult() |> ignore)
+                        window.Show()
+                        tcs.Task
 
         module Program =
             [<CompiledName "BuildAvaloniaApp">]
             let buildAvaloniaApp () =
+                App.ConfigurePlatformServices <- Action<IServiceCollection>(fun s ->
+                    s.AddSingleton<IWindowNavigationService, DesktopWindowNavigationService>() |> ignore)
                 AppBuilder.Configure<App>()
                     .UsePlatformDetect()
                     .WithInterFont()
@@ -3192,12 +3499,29 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         var inavVb = $"""
         ' <auto-generated />
         Imports System
+        Imports System.Threading.Tasks
         Imports Avalonia.Controls
 
         Namespace {project.RootNamespace}.Services
+            Public Interface INavigationAware
+                Sub OnNavigatedTo(parameter As Object)
+            End Interface
+
+            Public Interface IWindowNavigationService
+                Sub ShowWindow(view As Control, title As String, Optional parameter As Object = Nothing)
+                Function ShowDialogAsync(view As Control, title As String, Optional parameter As Object = Nothing) As Task
+            End Interface
+
             Public Interface INavigationService
-                Sub NavigateTo(Of TView As Control)()
-                Sub NavigateTo(viewType As Type)
+                ReadOnly Property CanGoBack As Boolean
+                Sub NavigateTo(Of TView As Control)(Optional parameter As Object = Nothing)
+                Sub NavigateTo(viewType As Type, Optional parameter As Object = Nothing)
+                Sub NavigateTo(formName As String, Optional parameter As Object = Nothing)
+                Sub GoBack()
+                Sub ShowWindow(Of TView As Control)(Optional parameter As Object = Nothing)
+                Sub ShowWindow(formName As String, Optional parameter As Object = Nothing)
+                Function ShowDialogAsync(Of TView As Control)(Optional parameter As Object = Nothing) As Task
+                Function ShowDialogAsync(formName As String, Optional parameter As Object = Nothing) As Task
             End Interface
         End Namespace
         """;
@@ -3207,6 +3531,8 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         var navVb = $"""
         ' <auto-generated />
         Imports System
+        Imports System.Collections.Generic
+        Imports System.Threading.Tasks
         Imports Avalonia.Controls
         Imports Microsoft.Extensions.DependencyInjection
         Imports {project.RootNamespace}
@@ -3216,19 +3542,94 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                 Implements INavigationService
 
                 Private ReadOnly _serviceProvider As IServiceProvider
+                Private ReadOnly _viewRegistry As IReadOnlyDictionary(Of String, Type)
+                Private ReadOnly _windowNavigationService As IWindowNavigationService
+                Private ReadOnly _history As New Stack(Of Control)()
 
-                Public Sub New(serviceProvider As IServiceProvider)
+                Public Sub New(serviceProvider As IServiceProvider, Optional viewRegistry As IReadOnlyDictionary(Of String, Type) = Nothing, Optional windowNavigationService As IWindowNavigationService = Nothing)
                     _serviceProvider = serviceProvider
+                    _viewRegistry = viewRegistry
+                    _windowNavigationService = windowNavigationService
                 End Sub
 
-                Public Sub NavigateTo(Of TView As Control)() Implements INavigationService.NavigateTo
-                    NavigateTo(GetType(TView))
+                Public ReadOnly Property CanGoBack As Boolean Implements INavigationService.CanGoBack
+                    Get
+                        Return _history.Count > 0
+                    End Get
+                End Property
+
+                Public Sub NavigateTo(Of TView As Control)(Optional parameter As Object = Nothing) Implements INavigationService.NavigateTo
+                    NavigateTo(GetType(TView), parameter)
                 End Sub
 
-                Public Sub NavigateTo(viewType As Type) Implements INavigationService.NavigateTo
+                Public Sub NavigateTo(viewType As Type, Optional parameter As Object = Nothing) Implements INavigationService.NavigateTo
                     ArgumentNullException.ThrowIfNull(viewType)
+                    Dim current = App.GetActiveView()
+                    If current IsNot Nothing Then _history.Push(current)
                     Dim view = DirectCast(_serviceProvider.GetRequiredService(viewType), Control)
+                    NotifyNavigated(view, parameter)
                     App.SetActiveView(view)
+                End Sub
+
+                Public Sub NavigateTo(formName As String, Optional parameter As Object = Nothing) Implements INavigationService.NavigateTo
+                    Dim viewType As Type = Nothing
+                    If _viewRegistry IsNot Nothing AndAlso _viewRegistry.TryGetValue(formName, viewType) Then
+                        NavigateTo(viewType, parameter)
+                    End If
+                End Sub
+
+                Public Sub GoBack() Implements INavigationService.GoBack
+                    If _history.Count > 0 Then
+                        App.SetActiveView(_history.Pop())
+                    End If
+                End Sub
+
+                Public Sub ShowWindow(Of TView As Control)(Optional parameter As Object = Nothing) Implements INavigationService.ShowWindow
+                    ShowWindowCore(GetType(TView), GetType(TView).Name, parameter)
+                End Sub
+
+                Public Sub ShowWindow(formName As String, Optional parameter As Object = Nothing) Implements INavigationService.ShowWindow
+                    Dim viewType As Type = Nothing
+                    If _viewRegistry IsNot Nothing AndAlso _viewRegistry.TryGetValue(formName, viewType) Then
+                        ShowWindowCore(viewType, formName, parameter)
+                    End If
+                End Sub
+
+                Public Function ShowDialogAsync(Of TView As Control)(Optional parameter As Object = Nothing) As Task Implements INavigationService.ShowDialogAsync
+                    Return ShowDialogCoreAsync(GetType(TView), GetType(TView).Name, parameter)
+                End Function
+
+                Public Function ShowDialogAsync(formName As String, Optional parameter As Object = Nothing) As Task Implements INavigationService.ShowDialogAsync
+                    Dim viewType As Type = Nothing
+                    If _viewRegistry IsNot Nothing AndAlso _viewRegistry.TryGetValue(formName, viewType) Then
+                        Return ShowDialogCoreAsync(viewType, formName, parameter)
+                    End If
+                    Return Task.CompletedTask
+                End Function
+
+                Private Sub ShowWindowCore(viewType As Type, title As String, parameter As Object)
+                    If _windowNavigationService Is Nothing Then
+                        NavigateTo(viewType, parameter)
+                        Return
+                    End If
+                    Dim view = DirectCast(_serviceProvider.GetRequiredService(viewType), Control)
+                    NotifyNavigated(view, parameter)
+                    _windowNavigationService.ShowWindow(view, title, parameter)
+                End Sub
+
+                Private Function ShowDialogCoreAsync(viewType As Type, title As String, parameter As Object) As Task
+                    If _windowNavigationService Is Nothing Then
+                        NavigateTo(viewType, parameter)
+                        Return Task.CompletedTask
+                    End If
+                    Dim view = DirectCast(_serviceProvider.GetRequiredService(viewType), Control)
+                    NotifyNavigated(view, parameter)
+                    Return _windowNavigationService.ShowDialogAsync(view, title, parameter)
+                End Function
+
+                Private Shared Sub NotifyNavigated(view As Control, parameter As Object)
+                    Dim aware = TryCast(view.DataContext, INavigationAware)
+                    If aware IsNot Nothing Then aware.OnNavigatedTo(parameter)
                 End Sub
             End Class
         End Namespace
@@ -3313,6 +3714,22 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                     End Set
                 End Property
 
+                Public Shared Property ConfigurePlatformServices As Action(Of IServiceCollection)
+
+                Public Shared Function GetActiveView() As Control
+                    If _mainWindow IsNot Nothing AndAlso TypeOf _mainWindow.Content Is Control Then
+                        Return DirectCast(_mainWindow.Content, Control)
+                    End If
+                    If _singleViewLifetime IsNot Nothing Then
+                        Dim sv = TryCast(_singleViewLifetime.MainView, ScrollViewer)
+                        If sv IsNot Nothing AndAlso TypeOf sv.Content Is Control Then
+                            Return DirectCast(sv.Content, Control)
+                        End If
+                        Return _singleViewLifetime.MainView
+                    End If
+                    Return Nothing
+                End Function
+
                 Private Shared Function WrapForMobileViewport(view As Control) As Control
                     If TypeOf view Is ScrollViewer Then Return view
                     Dim scrollViewer As New ScrollViewer()
@@ -3391,8 +3808,11 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
                                             builder.SetMinimumLevel(LogLevel.Debug)
                                             builder.AddProvider(New InMemoryLoggerProvider(logService))
                                         End Sub)
-                    services.AddSingleton(Of INavigationService, NavigationService)()
+                    Dim viewRegistry As New System.Collections.Generic.Dictionary(Of String, Type)(StringComparer.OrdinalIgnoreCase)
+                    {string.Join("\n            ", project.Documents.Select(d => $"viewRegistry(\"{d.ViewClassName}\") = GetType({d.ViewClassName})"))}
+                    services.AddSingleton(Of INavigationService)(Function(sp) New NavigationService(sp, viewRegistry, sp.GetService(Of IWindowNavigationService)()))
                     services.AddSingleton(Of IDialogService, DialogService)()
+                    If ConfigurePlatformServices IsNot Nothing Then ConfigurePlatformServices.Invoke(services)
         {vbExtraServices.ToString().TrimEnd()}
         {vbLogicRegistrations.ToString().TrimEnd()}
         {vbRegistrations.ToString().TrimEnd()}
@@ -3425,17 +3845,56 @@ public sealed class ProjectExportService(FormCodeGenerator? codeGenerator = null
         """;
         files.Add(new GeneratedSourceFile(Path.Combine(desktopDir, $"{desktopProjectName}.vbproj"), desktopVbprojContent, SourceFileType.ProjectFile));
 
+        // DesktopWindowNavigationService.vb
+        var desktopWinNavVb = $$"""
+        ' <auto-generated />
+        Imports System.Threading.Tasks
+        Imports Avalonia.Controls
+        Imports {{project.RootNamespace}}
+        Imports {{project.RootNamespace}}.Services
+
+        Namespace {{project.RootNamespace}}.Desktop
+            Public Class DesktopWindowNavigationService
+                Implements IWindowNavigationService
+
+                Public Sub ShowWindow(view As Control, title As String, Optional parameter As Object = Nothing) Implements IWindowNavigationService.ShowWindow
+                    Dim window As New Window() With { .Title = title, .Content = view, .Width = 800, .Height = 600, .WindowStartupLocation = WindowStartupLocation.CenterOwner }
+                    If App.MainWindow IsNot Nothing Then
+                        window.Show(App.MainWindow)
+                    Else
+                        window.Show()
+                    End If
+                End Sub
+
+                Public Function ShowDialogAsync(view As Control, title As String, Optional parameter As Object = Nothing) As Task Implements IWindowNavigationService.ShowDialogAsync
+                    Dim window As New Window() With { .Title = title, .Content = view, .Width = 800, .Height = 600, .WindowStartupLocation = WindowStartupLocation.CenterOwner }
+                    If App.MainWindow IsNot Nothing Then
+                        Return window.ShowDialog(App.MainWindow)
+                    End If
+                    Dim tcs As New TaskCompletionSource()
+                    AddHandler window.Closed, Sub(s, e) tcs.TrySetResult()
+                    window.Show()
+                    Return tcs.Task
+                End Function
+            End Class
+        End Namespace
+        """;
+        files.Add(new GeneratedSourceFile(Path.Combine(desktopDir, "DesktopWindowNavigationService.vb"), desktopWinNavVb, SourceFileType.ProjectFile));
+
         // Program.vb
         var programVb = $"""
         ' <auto-generated />
         Imports System
         Imports Avalonia
         Imports Avalonia.Fonts.Inter
+        Imports Microsoft.Extensions.DependencyInjection
         Imports {project.RootNamespace}
+        Imports {project.RootNamespace}.Services
 
         Namespace {project.RootNamespace}.Desktop
             Public Module Program
                 Public Function BuildAvaloniaApp() As AppBuilder
+                    App.ConfigurePlatformServices = Sub(services) services.AddSingleton(Of IWindowNavigationService, DesktopWindowNavigationService)()
                     Return AppBuilder.Configure(Of App)() _
                         .UsePlatformDetect() _
                         .WithInterFont() _

@@ -194,14 +194,16 @@ public sealed class CSharpMarkupViewGenerator : ICodeGenerator
                     var handlerName = $"{document.ViewClassName}_{evt.EventName.Trim()}";
                     sb.AppendLine($"        {evt.EventName} += {handlerName};");
                     var asyncMod = evt.IsAsync ? "async " : "";
-                    var todoBody = evt.IsAsync
-                        ? $"// TODO: 在此實作表單非同步 {evt.EventName} 事件邏輯\n        await Task.CompletedTask;"
-                        : $"// TODO: 在此實作表單 {evt.EventName} 事件邏輯";
+                    var body = evt.Navigation is { Mode: not NavigationMode.None } formNav
+                        ? BuildCodeBehindNavigationBody(formNav, evt.IsAsync)
+                        : evt.IsAsync
+                            ? $"// TODO: 在此實作表單非同步 {evt.EventName} 事件邏輯\n        await Task.CompletedTask;"
+                            : $"// TODO: 在此實作表單 {evt.EventName} 事件邏輯";
 
                     codeBehindMethodStubs.Add($$"""
     private {{asyncMod}}void {{handlerName}}(object? sender, EventArgs e)
     {
-        {{todoBody}}
+        {{body}}
     }
 """);
                 }
@@ -236,14 +238,16 @@ public sealed class CSharpMarkupViewGenerator : ICodeGenerator
 
                     var (argsType, argName) = GetEventArgsInfo(evt.EventName, comp.Type);
                     var asyncMod = evt.IsAsync ? "async " : "";
-                    var todoBody = evt.IsAsync
-                        ? $"// TODO: 在此實作 {methodPrefix} 的非同步 {evt.EventName} 事件邏輯\n        await Task.CompletedTask;"
-                        : $"// TODO: 在此實作 {methodPrefix} 的 {evt.EventName} 事件邏輯";
+                    var body = evt.Navigation is { Mode: not NavigationMode.None } nvNav
+                        ? BuildCodeBehindNavigationBody(nvNav, evt.IsAsync)
+                        : evt.IsAsync
+                            ? $"// TODO: 在此實作 {methodPrefix} 的非同步 {evt.EventName} 事件邏輯\n        await Task.CompletedTask;"
+                            : $"// TODO: 在此實作 {methodPrefix} 的 {evt.EventName} 事件邏輯";
 
                     codeBehindMethodStubs.Add($$"""
     private {{asyncMod}}void {{handlerName}}(object? sender, {{argsType}} {{argName}})
     {
-        {{todoBody}}
+        {{body}}
     }
 """);
                 }
@@ -270,6 +274,42 @@ public sealed class CSharpMarkupViewGenerator : ICodeGenerator
             FileName: $"{document.ViewClassName}.cs",
             Content: sb.ToString(),
             FileType: SourceFileType.View);
+    }
+
+    private static string BuildCodeBehindNavigationBody(NavigationActionDefinition nav, bool isAsync)
+    {
+        var target = CSharpSyntaxSanitizer.SanitizeIdentifier(nav.TargetFormName ?? "MainFormView");
+        var paramArg = IsLiteralExpression(nav.ParameterExpression) ? nav.ParameterExpression!.Trim() : string.Empty;
+        var paramComment = !string.IsNullOrWhiteSpace(nav.ParameterExpression) && string.IsNullOrEmpty(paramArg)
+            ? $" /* param: {nav.ParameterExpression.Trim()} */"
+            : string.Empty;
+
+        const string resolve = "var nav = App.Services?.GetService(typeof(INavigationService)) as INavigationService;";
+        return nav.Mode switch
+        {
+            NavigationMode.Navigate => isAsync
+                ? $"{resolve}\n        nav?.NavigateTo<{target}>({paramArg});{paramComment}\n        await Task.CompletedTask;"
+                : $"{resolve}\n        nav?.NavigateTo<{target}>({paramArg});{paramComment}",
+            NavigationMode.GoBack => isAsync
+                ? $"{resolve}\n        nav?.GoBack();\n        await Task.CompletedTask;"
+                : $"{resolve}\n        nav?.GoBack();",
+            NavigationMode.ShowWindow => isAsync
+                ? $"{resolve}\n        nav?.ShowWindow<{target}>({paramArg});{paramComment}\n        await Task.CompletedTask;"
+                : $"{resolve}\n        nav?.ShowWindow<{target}>({paramArg});{paramComment}",
+            NavigationMode.ShowDialog => isAsync
+                ? $"{resolve}\n        if (nav is not null) await nav.ShowDialogAsync<{target}>({paramArg});{paramComment}"
+                : $"{resolve}\n        _ = nav?.ShowDialogAsync<{target}>({paramArg});{paramComment}",
+            _ => isAsync ? "await Task.CompletedTask;" : "// 無導覽動作"
+        };
+    }
+
+    private static bool IsLiteralExpression(string? expr)
+    {
+        if (string.IsNullOrWhiteSpace(expr)) return false;
+        var t = expr.Trim();
+        return (t.StartsWith('"') && t.EndsWith('"'))
+            || t is "true" or "false" or "null"
+            || double.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out _);
     }
 
     /// <summary>
@@ -802,14 +842,16 @@ public sealed class CSharpMarkupViewGenerator : ICodeGenerator
 
                 var (argsType, argName) = GetEventArgsInfo(evt.EventName, node.Type);
                 var asyncMod = evt.IsAsync ? "async " : "";
-                var todoBody = evt.IsAsync
-                    ? $"// TODO: 在此實作 {cleanPrefix} 的非同步 {evt.EventName} 事件邏輯\n        await Task.CompletedTask;"
-                    : $"// TODO: 在此實作 {cleanPrefix} 的 {evt.EventName} 事件邏輯";
+                var body = evt.Navigation is { Mode: not NavigationMode.None } ctrlNav
+                    ? BuildCodeBehindNavigationBody(ctrlNav, evt.IsAsync)
+                    : evt.IsAsync
+                        ? $"// TODO: 在此實作 {cleanPrefix} 的非同步 {evt.EventName} 事件邏輯\n        await Task.CompletedTask;"
+                        : $"// TODO: 在此實作 {cleanPrefix} 的 {evt.EventName} 事件邏輯";
 
                 codeBehindMethodStubs?.Add($$"""
     private {{asyncMod}}void {{handlerName}}(object? sender, {{argsType}} {{argName}})
     {
-        {{todoBody}}
+        {{body}}
     }
 """);
             }

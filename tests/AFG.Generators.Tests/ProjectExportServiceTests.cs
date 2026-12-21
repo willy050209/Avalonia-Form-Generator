@@ -163,7 +163,7 @@ public sealed class ProjectExportServiceTests
         files.Should().Contain(f => f.FileName == Path.Combine("src", "PortalApp.Shared", "ViewModels", "SettingsViewModel.cs"));
 
         var appFile = files.First(f => f.FileName == Path.Combine("src", "PortalApp.Shared", "App.cs"));
-        appFile.Content.Should().Contain("services.AddSingleton<INavigationService, NavigationService>()");
+        appFile.Content.Should().Contain("services.AddSingleton<INavigationService>(sp => new NavigationService(sp, viewRegistry, sp.GetService<IWindowNavigationService>()))");
         appFile.Content.Should().Contain("services.AddTransient<HomeView>");
         appFile.Content.Should().Contain("services.AddTransient<SettingsView>");
     }
